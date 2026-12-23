@@ -1,0 +1,667 @@
+{
+  "registry_version": "1.1",
+  "description": "Single source of truth for relation vocabulary and for every external tool mapping. Adapters must load this file and derive their maps from it; they must not carry their own copies of these tables. A change to a predicate, an inverse, or a GHOST connection type is made here once and takes effect everywhere.",
+
+  "conventions": {
+    "types": "Entity type values from the bundle schema (person, org, location, asset, property, wallet, wireless_network, identifier, document, event, other). The value 'any' means any entity type.",
+    "direction": "Read as: from <predicate> to. Example: 'person:jane director_of org:acme'. The inverse is derived ('org:acme has_director person:jane').",
+    "symmetric": "If true, from/to order carries no meaning and the inverse equals the predicate itself.",
+    "transitive": "true / false / 'conditional' (valid over chains only when the qualifier allows it).",
+    "confidence_cap": "Ceiling on confidence when every supporting evidence item is an associative kind. Documentary evidence lifts the cap.",
+    "associative_evidence_kinds": ["shared_identifier", "co_location", "inference", "other"],
+    "default_associative_confidence_cap": 60,
+    "unknown_predicate_handling": "Keep the record, set predicate to 'related_to', move the original term to role, flag verification 'unverified' and cap confidence at 40. Never silently invent a closer predicate."
+  },
+
+  "predicates": {
+
+    "same_as": {
+      "label": "Same as",
+      "definition": "Two records denote the same real-world entity. Used for cross-source identity resolution and for merging duplicate person or organisation records.",
+      "group": "identity",
+      "from": ["person", "org", "identifier"],
+      "to": ["person", "org", "identifier"],
+      "symmetric": true,
+      "inverse": "same_as",
+      "transitive": "conditional",
+      "confidence_cap": 75,
+      "typical_evidence": ["government_record", "document", "shared_identifier", "platform_profile", "witness_statement"]
+    },
+
+    "holds_identifier": {
+      "label": "Holds identifier",
+      "definition": "A person or organisation owns, uses or was issued an identifier (email, phone, username, document number, domain, wallet).",
+      "group": "identity",
+      "from": ["person", "org"],
+      "to": ["identifier"],
+      "symmetric": false,
+      "inverse": "held_by",
+      "transitive": false,
+      "confidence_cap": 60,
+      "typical_evidence": ["platform_profile", "government_record", "document", "communication_record"]
+    },
+
+    "administers": {
+      "label": "Administers",
+      "definition": "A person or organisation controls the operation of a domain, IP address, online service or wallet.",
+      "group": "digital",
+      "from": ["person", "org"],
+      "to": ["identifier"],
+      "symmetric": false,
+      "inverse": "administered_by",
+      "transitive": false,
+      "confidence_cap": 70,
+      "typical_evidence": ["registry_filing", "platform_profile", "corporate_record", "inference"]
+    },
+
+    "registered": {
+      "label": "Registered",
+      "definition": "A person or organisation is the recorded registrant or applicant for a domain, number or similar identifier.",
+      "group": "digital",
+      "from": ["person", "org"],
+      "to": ["identifier"],
+      "symmetric": false,
+      "inverse": "registered_by",
+      "transitive": false,
+      "confidence_cap": 70,
+      "typical_evidence": ["registry_filing", "government_record", "document"]
+    },
+
+    "controls": {
+      "label": "Controls",
+      "definition": "Exercises effective control over an organisation, asset, property or wallet, whether or not formal ownership is recorded. Use only when the control is stronger than or distinct from ownership.",
+      "group": "identity",
+      "from": ["person", "org"],
+      "to": ["org", "asset", "property", "wallet", "identifier"],
+      "symmetric": false,
+      "inverse": "controlled_by",
+      "transitive": "conditional",
+      "confidence_cap": 65,
+      "typical_evidence": ["corporate_record", "court_record", "financial_record", "document", "witness_statement"]
+    },
+
+    "spouse_of": {
+      "label": "Spouse of",
+      "definition": "Married to, including recorded civil marriages and state-recognised equivalents. Use role for 'ex-wife', 'ex-husband' or dates.",
+      "group": "kinship",
+      "from": ["person"],
+      "to": ["person"],
+      "symmetric": true,
+      "inverse": "spouse_of",
+      "transitive": false,
+      "confidence_cap": 75,
+      "typical_evidence": ["government_record", "court_record", "document", "witness_statement"]
+    },
+
+    "partner_of": {
+      "label": "Partner of",
+      "definition": "Intimate or domestic partner without a recorded marriage. Use role for 'civil partner', 'fiance', dates.",
+      "group": "kinship",
+      "from": ["person"],
+      "to": ["person"],
+      "symmetric": true,
+      "inverse": "partner_of",
+      "transitive": false,
+      "confidence_cap": 65,
+      "typical_evidence": ["document", "platform_profile", "witness_statement", "co_location"]
+    },
+
+    "parent_of": {
+      "label": "Parent of",
+      "definition": "Biological, adoptive or legal parent. Role may say 'step-parent' or 'foster parent'; step-relations are not transitive.",
+      "group": "kinship",
+      "from": ["person"],
+      "to": ["person"],
+      "symmetric": false,
+      "inverse": "child_of",
+      "transitive": "conditional",
+      "confidence_cap": 80,
+      "typical_evidence": ["government_record", "court_record", "document", "witness_statement"]
+    },
+
+    "sibling_of": {
+      "label": "Sibling of",
+      "definition": "Shares at least one parent. Works for half- and adopted siblings; not transitive.",
+      "group": "kinship",
+      "from": ["person"],
+      "to": ["person"],
+      "symmetric": true,
+      "inverse": "sibling_of",
+      "transitive": false,
+      "confidence_cap": 75,
+      "typical_evidence": ["government_record", "document", "witness_statement"]
+    },
+
+    "relative_of": {
+      "label": "Relative of",
+      "definition": "Known kin whose exact relation is not established. Prefer a specific predicate when the evidence allows; use role or notes for the claimed degree ('cousin', 'uncle').",
+      "group": "kinship",
+      "from": ["person"],
+      "to": ["person"],
+      "symmetric": true,
+      "inverse": "relative_of",
+      "transitive": false,
+      "confidence_cap": 55,
+      "typical_evidence": ["witness_statement", "document", "platform_profile"]
+    },
+
+    "guardian_of": {
+      "label": "Guardian of",
+      "definition": "Legal guardian or custodian of a person. Role may say 'power of attorney'.",
+      "group": "kinship",
+      "from": ["person"],
+      "to": ["person"],
+      "symmetric": false,
+      "inverse": "ward_of",
+      "transitive": false,
+      "confidence_cap": 75,
+      "typical_evidence": ["court_record", "government_record", "document"]
+    },
+
+    "friend_of": {
+      "label": "Friend of",
+      "definition": "Positive personal relationship stated by a source or evidenced by sustained contact. Never infer solely from a platform 'friends' list.",
+      "group": "social",
+      "from": ["person"],
+      "to": ["person"],
+      "symmetric": true,
+      "inverse": "friend_of",
+      "transitive": false,
+      "confidence_cap": 60,
+      "typical_evidence": ["witness_statement", "platform_profile", "communication_record", "media_report"]
+    },
+
+    "associate_of": {
+      "label": "Associate of",
+      "definition": "Connected in business, crime, politics or personal life without a more precise predicate being established. The working default for a named link with unclear nature.",
+      "group": "social",
+      "from": ["person", "org"],
+      "to": ["person", "org"],
+      "symmetric": true,
+      "inverse": "associate_of",
+      "transitive": false,
+      "confidence_cap": 55,
+      "typical_evidence": ["witness_statement", "document", "co_location", "shared_identifier", "media_report"]
+    },
+
+    "enemy_of": {
+      "label": "Enemy of",
+      "definition": "Adversarial relationship: hostility, litigation, armed conflict or active rivalry, named or documented.",
+      "group": "social",
+      "from": ["person", "org"],
+      "to": ["person", "org"],
+      "symmetric": true,
+      "inverse": "enemy_of",
+      "transitive": false,
+      "confidence_cap": 60,
+      "typical_evidence": ["court_record", "media_report", "witness_statement", "document"]
+    },
+
+    "met_with": {
+      "label": "Met with",
+      "definition": "A direct in-person or remote meeting between the two parties. Role for the occasion and place; evidence for the date.",
+      "group": "social",
+      "from": ["person"],
+      "to": ["person", "org"],
+      "symmetric": true,
+      "inverse": "met_with",
+      "transitive": false,
+      "confidence_cap": 60,
+      "typical_evidence": ["document", "sensor_observation", "communication_record", "witness_statement"]
+    },
+
+    "communicates_with": {
+      "label": "Communicates with",
+      "definition": "Exchange of messages, calls or correspondence between the parties.",
+      "group": "social",
+      "from": ["person", "org", "identifier"],
+      "to": ["person", "org", "identifier"],
+      "symmetric": true,
+      "inverse": "communicates_with",
+      "transitive": false,
+      "confidence_cap": 60,
+      "typical_evidence": ["communication_record", "document", "platform_profile"]
+    },
+
+    "employed_by": {
+      "label": "Employed by",
+      "definition": "Holds paid employment with an organisation or another person. Role for title; valid_from/valid_to for the tenure.",
+      "group": "professional",
+      "from": ["person"],
+      "to": ["org", "person"],
+      "symmetric": false,
+      "inverse": "employs",
+      "transitive": false,
+      "confidence_cap": 75,
+      "typical_evidence": ["corporate_record", "registry_filing", "document", "platform_profile", "witness_statement"]
+    },
+
+    "director_of": {
+      "label": "Director of",
+      "definition": "Named as a director or board member of an organisation in a filing or equivalent record.",
+      "group": "professional",
+      "from": ["person"],
+      "to": ["org"],
+      "symmetric": false,
+      "inverse": "has_director",
+      "transitive": false,
+      "confidence_cap": 85,
+      "typical_evidence": ["registry_filing", "corporate_record", "government_record", "court_record"]
+    },
+
+    "officer_of": {
+      "label": "Officer of",
+      "definition": "Holds a named office other than director: company secretary, auditor, trustee, authorised signatory. Role names the office.",
+      "group": "professional",
+      "from": ["person"],
+      "to": ["org"],
+      "symmetric": false,
+      "inverse": "has_officer",
+      "transitive": false,
+      "confidence_cap": 85,
+      "typical_evidence": ["registry_filing", "corporate_record", "government_record"]
+    },
+
+    "shareholder_of": {
+      "label": "Shareholder of",
+      "definition": "Holds shares or equity in an organisation. Percentage, class and date go in role; the filing in evidence.",
+      "group": "professional",
+      "from": ["person", "org"],
+      "to": ["org"],
+      "symmetric": false,
+      "inverse": "has_shareholder",
+      "transitive": "conditional",
+      "confidence_cap": 85,
+      "typical_evidence": ["registry_filing", "corporate_record", "financial_record", "court_record"]
+    },
+
+    "founder_of": {
+      "label": "Founder of",
+      "definition": "Established, incorporated or originally formed an organisation.",
+      "group": "professional",
+      "from": ["person", "org"],
+      "to": ["org"],
+      "symmetric": false,
+      "inverse": "has_founder",
+      "transitive": false,
+      "confidence_cap": 80,
+      "typical_evidence": ["registry_filing", "corporate_record", "document", "media_report"]
+    },
+
+    "contractor_for": {
+      "label": "Contractor for",
+      "definition": "Provides contracted services to an organisation as a person or as another organisation. Not an employment relationship.",
+      "group": "professional",
+      "from": ["person", "org"],
+      "to": ["org"],
+      "symmetric": false,
+      "inverse": "has_contractor",
+      "transitive": false,
+      "confidence_cap": 70,
+      "typical_evidence": ["financial_record", "document", "corporate_record", "witness_statement"]
+    },
+
+    "represents": {
+      "label": "Represents",
+      "definition": "Acts for another person or organisation: lawyer, agent, nominee, spokesperson, proxy. Role names the capacity.",
+      "group": "professional",
+      "from": ["person", "org"],
+      "to": ["person", "org"],
+      "symmetric": false,
+      "inverse": "represented_by",
+      "transitive": "conditional",
+      "confidence_cap": 80,
+      "typical_evidence": ["registry_filing", "court_record", "document", "corporate_record"]
+    },
+
+    "member_of": {
+      "label": "Member of",
+      "definition": "Formal membership of an organisation, association, party, armed group or platform. Role for grade or branch.",
+      "group": "professional",
+      "from": ["person", "org"],
+      "to": ["org", "identifier"],
+      "symmetric": false,
+      "inverse": "has_member",
+      "transitive": "conditional",
+      "confidence_cap": 75,
+      "typical_evidence": ["document", "registry_filing", "platform_profile", "witness_statement", "corporate_record"]
+    },
+
+    "colleague_of": {
+      "label": "Colleague of",
+      "definition": "Worked for the same organisation during overlapping periods. Evidence should show the shared employer; role may name it.",
+      "group": "professional",
+      "from": ["person"],
+      "to": ["person"],
+      "symmetric": true,
+      "inverse": "colleague_of",
+      "transitive": false,
+      "confidence_cap": 60,
+      "typical_evidence": ["corporate_record", "document", "platform_profile", "witness_statement"]
+    },
+
+    "owner_of": {
+      "label": "Owner of",
+      "definition": "Holds legal or recorded ownership of an organisation's equity, an asset, a property or a wallet. Role for share class, percentage or title reference.",
+      "group": "financial",
+      "from": ["person", "org"],
+      "to": ["org", "asset", "property", "wallet"],
+      "symmetric": false,
+      "inverse": "owned_by",
+      "transitive": "conditional",
+      "confidence_cap": 85,
+      "typical_evidence": ["registry_filing", "corporate_record", "financial_record", "government_record", "document"]
+    },
+
+    "beneficiary_of": {
+      "label": "Beneficiary of",
+      "definition": "Receives benefit from a trust, foundation, company, policy or estate without necessarily holding legal title. Role for 'settlor', 'protector', 'beneficial owner'.",
+      "group": "financial",
+      "from": ["person", "org"],
+      "to": ["org", "asset", "property"],
+      "symmetric": false,
+      "inverse": "has_beneficiary",
+      "transitive": false,
+      "confidence_cap": 75,
+      "typical_evidence": ["registry_filing", "financial_record", "court_record", "document"]
+    },
+
+    "pays": {
+      "label": "Pays",
+      "definition": "Transfers money or value to another party. Role for purpose; amount and date go in evidence or notes.",
+      "group": "financial",
+      "from": ["person", "org"],
+      "to": ["person", "org", "wallet"],
+      "symmetric": false,
+      "inverse": "paid_by",
+      "transitive": false,
+      "confidence_cap": 75,
+      "typical_evidence": ["financial_record", "court_record", "document"]
+    },
+
+    "funds": {
+      "label": "Funds",
+      "definition": "Provides the financing for an organisation, asset, event or another person's activity.",
+      "group": "financial",
+      "from": ["person", "org"],
+      "to": ["org", "asset", "event", "person"],
+      "symmetric": false,
+      "inverse": "funded_by",
+      "transitive": "conditional",
+      "confidence_cap": 75,
+      "typical_evidence": ["financial_record", "corporate_record", "document", "court_record"]
+    },
+
+    "transacted_with": {
+      "label": "Transacted with",
+      "definition": "A recorded on-chain or ledger transaction between two wallets or parties. Route the transaction records to evidence; use role for 'counterparty'.",
+      "group": "financial",
+      "from": ["wallet", "person", "org"],
+      "to": ["wallet", "person", "org"],
+      "symmetric": true,
+      "inverse": "transacted_with",
+      "transitive": false,
+      "confidence_cap": 80,
+      "typical_evidence": ["financial_record", "sensor_observation"]
+    },
+
+    "resides_at": {
+      "label": "Resides at",
+      "definition": "Lives at a location as a residence. valid_from/valid_to for the period.",
+      "group": "geographic",
+      "from": ["person"],
+      "to": ["location", "property"],
+      "symmetric": false,
+      "inverse": "residence_of",
+      "transitive": false,
+      "confidence_cap": 60,
+      "typical_evidence": ["government_record", "document", "platform_profile", "witness_statement", "co_location", "sensor_observation"]
+    },
+
+    "works_at": {
+      "label": "Works at",
+      "definition": "Uses a location as a workplace or place of business. Employment by an organisation is 'employed_by'.",
+      "group": "geographic",
+      "from": ["person"],
+      "to": ["location"],
+      "symmetric": false,
+      "inverse": "workplace_of",
+      "transitive": false,
+      "confidence_cap": 60,
+      "typical_evidence": ["document", "witness_statement", "co_location", "sensor_observation"]
+    },
+
+    "visited": {
+      "label": "Visited",
+      "definition": "Was present at a location at least once without establishing residence or work. Role for 'frequent', 'once'; evidence for dates.",
+      "group": "geographic",
+      "from": ["person", "org"],
+      "to": ["location"],
+      "symmetric": false,
+      "inverse": "visited_by",
+      "transitive": false,
+      "confidence_cap": 60,
+      "typical_evidence": ["document", "witness_statement", "sensor_observation", "co_location", "platform_profile"]
+    },
+
+    "based_in": {
+      "label": "Based in",
+      "definition": "Has its principal office, headquarters or permanent base in a location.",
+      "group": "geographic",
+      "from": ["org", "person"],
+      "to": ["location"],
+      "symmetric": false,
+      "inverse": "base_of",
+      "transitive": false,
+      "confidence_cap": 70,
+      "typical_evidence": ["registry_filing", "corporate_record", "document"]
+    },
+
+    "located_at": {
+      "label": "Located at",
+      "definition": "Physical placement of a property, asset or wireless network at a location.",
+      "group": "geographic",
+      "from": ["asset", "property", "wireless_network"],
+      "to": ["location"],
+      "symmetric": false,
+      "inverse": "location_of",
+      "transitive": false,
+      "confidence_cap": 70,
+      "typical_evidence": ["government_record", "document", "sensor_observation", "registry_filing"]
+    },
+
+    "attended": {
+      "label": "Attended",
+      "definition": "Was present at an event in a personal capacity.",
+      "group": "activity",
+      "from": ["person"],
+      "to": ["event"],
+      "symmetric": false,
+      "inverse": "attended_by",
+      "transitive": false,
+      "confidence_cap": 60,
+      "typical_evidence": ["document", "platform_profile", "witness_statement", "sensor_observation", "media_report"]
+    },
+
+    "participated_in": {
+      "label": "Participated in",
+      "definition": "Took an organised or active part in an event, operation or incident as a person or organisation. Role for the capacity.",
+      "group": "activity",
+      "from": ["person", "org"],
+      "to": ["event"],
+      "symmetric": false,
+      "inverse": "has_participant",
+      "transitive": false,
+      "confidence_cap": 65,
+      "typical_evidence": ["document", "court_record", "witness_statement", "media_report", "sensor_observation"]
+    },
+
+    "authored": {
+      "label": "Authored",
+      "definition": "Named as the author, signatory of the content or originating party of a document or file.",
+      "group": "activity",
+      "from": ["person", "org"],
+      "to": ["document"],
+      "symmetric": false,
+      "inverse": "authored_by",
+      "transitive": false,
+      "confidence_cap": 75,
+      "typical_evidence": ["document", "registry_filing", "platform_profile"]
+    },
+
+    "signed": {
+      "label": "Signed",
+      "definition": "Executed a document or instrument in a named capacity.",
+      "group": "activity",
+      "from": ["person", "org"],
+      "to": ["document"],
+      "symmetric": false,
+      "inverse": "signed_by",
+      "transitive": false,
+      "confidence_cap": 80,
+      "typical_evidence": ["document", "government_record", "court_record"]
+    },
+
+    "mentioned_in": {
+      "label": "Mentioned in",
+      "definition": "Appears in a document or report without further established role. The weakest documentary link; keep the excerpt.",
+      "group": "activity",
+      "from": ["person", "org", "identifier", "location", "asset"],
+      "to": ["document"],
+      "symmetric": false,
+      "inverse": "mentions",
+      "transitive": false,
+      "confidence_cap": 55,
+      "typical_evidence": ["document", "media_report", "court_record"]
+    },
+
+    "related_to": {
+      "label": "Related to",
+      "definition": "Generic fallback when no controlled predicate fits or the source term is unmapped. Record the original term in role and say why in rationale.",
+      "group": "other",
+      "from": ["any"],
+      "to": ["any"],
+      "symmetric": true,
+      "inverse": "related_to",
+      "transitive": false,
+      "confidence_cap": 40,
+      "typical_evidence": ["other", "inference", "witness_statement", "document"]
+    }
+  },
+
+  "adapters": {
+    "ghost": {
+      "note": "GHOST's vocabulary is read from these tables at run time, never copied into code. When GHOST adds, renames or retires an option value, edit only this block. The adapter additionally cross-checks the live option values against the export's own modelOptions and reports any drift.",
+      "export_version": "1.5",
+
+      "entity_tables": {
+        "person": { "table": "people", "ghost_type": "person" },
+        "org": { "table": "businesses", "ghost_type": "business" },
+        "wallet": { "table": "cryptoWallets", "ghost_type": "wallet" }
+      },
+
+      "connection_types": {
+        "family":       { "predicate": "relative_of",  "review": false },
+        "friend":       { "predicate": "friend_of",    "review": false },
+        "enemy":        { "predicate": "enemy_of",     "review": false },
+        "associate":    { "predicate": "associate_of", "review": false },
+        "employer":     { "predicate": "employs",      "review": false },
+        "employee":     { "predicate": "employed_by",  "review": false },
+        "board_member": { "predicate": "director_of",  "review": false },
+        "suspect":      { "predicate": "associate_of", "review": true },
+        "witness":      { "predicate": "associate_of", "review": true },
+        "victim":       { "predicate": "associate_of", "review": true },
+        "other":        { "predicate": "related_to",   "review": true }
+      },
+
+      "direction_fixes": [
+        {
+          "ghost_type": "employee",
+          "when_source_type": "business",
+          "reverse": true,
+          "note": "GHOST writes business->person for employee; the bundle reads employed_by(person, business)."
+        }
+      ],
+
+      "note_rules": [
+        {
+          "when_ghost_types": ["family"],
+          "contains": ["ex-wife", "ex-wives", "ex-husband", "ex husband", "wife", "husband", "spouse"],
+          "predicate": "spouse_of",
+          "review": false
+        },
+        {
+          "when_ghost_types": ["family"],
+          "contains": ["daughter", "son", "child"],
+          "predicate": "parent_of",
+          "review": false
+        },
+        {
+          "when_ghost_types": ["family"],
+          "contains": ["mother", "father", "parent"],
+          "predicate": "child_of",
+          "review": false
+        },
+        {
+          "when_ghost_types": ["family"],
+          "contains": ["sister", "brother", "sibling"],
+          "predicate": "sibling_of",
+          "review": false
+        },
+        {
+          "when_ghost_types": ["other"],
+          "contains": ["employer", "employed"],
+          "predicate": "employed_by",
+          "review": true,
+          "reverse": true,
+          "note": "A GHOST 'other' row whose note says 'Former Employer' is an employment link."
+        }
+      ],
+
+      "identifier_in": {
+        "email": "email",
+        "phone": "phone",
+        "username": "username",
+        "website": "url",
+        "url": "url",
+        "ip address": "ip",
+        "ip": "ip",
+        "domain": "domain",
+        "document id": "document_id",
+        "wallet": "wallet"
+      },
+
+      "identifier_out": {
+        "email": "Email",
+        "phone": "Phone",
+        "username": "Username",
+        "url": "Website",
+        "domain": "Website",
+        "ip": "IP Address",
+        "wallet": "Wallet",
+        "document_id": "Document ID",
+        "passport": "Document ID",
+        "national_id": "Document ID",
+        "registration_number": "Document ID"
+      },
+
+      "location_types": [
+        "primary_residence", "holiday_home", "work", "favorite_hotel",
+        "yacht_location", "other"
+      ],
+
+      "fallback": {
+        "unknown_connection_type": { "predicate": "related_to", "review": true },
+        "unmapped_entity_type": "skip_with_warning",
+        "unmapped_identifier_kind": "skip_with_warning",
+        "review_tag": "review:predicate"
+      },
+
+      "mirroring": {
+        "note": "GHOST stores undirected connections as two reversed rows. The adapter collapses them on import and re-emits the mirror on export.",
+        "dedupe_key": "unordered endpoints + ghost connection type",
+        "emit_reverse_row_for_symmetric": true
+      }
+    }
+  }
+}

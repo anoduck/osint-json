@@ -1,0 +1,289 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/schemas/investigation-bundle-1.1.json",
+  "title": "Investigation Bundle",
+  "description": "Portable bundle of entity records and relation records for people-focused investigations. Entities carry identity-level attributes only; anything true of one specific pairing (role, tenure, strength, basis) lives on a relation. Keys are snake_case and flat so records can be authored or corrected by hand. Dates may be partial (YYYY, YYYY-MM, YYYY-MM-DD) because investigation dates usually are.",
+  "type": "object",
+  "required": ["schema_version", "entities", "relations"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "title": { "type": "string", "description": "Human label for the bundle, e.g. the project or case name." },
+    "exported_at": { "$ref": "#/$defs/timestamp" },
+    "tlp": { "$ref": "#/$defs/tlp" },
+    "notes": { "type": "string" },
+    "entities": { "type": "array", "items": { "$ref": "#/$defs/entity" } },
+    "relations": { "type": "array", "items": { "$ref": "#/$defs/relation" } }
+  },
+
+  "$defs": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Full RFC 3339 timestamp with offset, e.g. 2026-12-20T10:12:00Z."
+    },
+    "partialDate": {
+      "type": "string",
+      "pattern": "^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$",
+      "description": "Year, year-month or full date. Precision is carried by the string itself: '1979' is not a guess at a month."
+    },
+    "tlp": {
+      "enum": ["CLEAR", "GREEN", "AMBER", "AMBER+STRICT", "RED"],
+      "description": "Traffic Light Protocol marking for the record."
+    },
+    "confidence": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Rubric: 0-20 speculation or single anonymous claim; 21-50 plausible, unverified; 51-80 probable, one credible source or consistent indirect evidence; 81-100 primary document, or two or more independent sources."
+    },
+
+    "entityType": {
+      "enum": [
+        "person", "org", "location", "asset", "property", "wallet",
+        "wireless_network", "identifier", "document", "event", "other"
+      ],
+      "description": "Entity categories aligned with GHOST's sections. 'identifier' is for identifiers promoted to their own node when several entities use them."
+    },
+    "identifierKind": {
+      "enum": [
+        "email", "phone", "username", "domain", "ip", "url", "wallet",
+        "document_id", "passport", "national_id", "tax_id",
+        "registration_number", "other"
+      ]
+    },
+
+    "identifier": {
+      "type": "object",
+      "required": ["kind", "value"],
+      "additionalProperties": false,
+      "description": "An identifier held by this entity. Optional source/confidence are for the claim 'this identifier belongs to this entity', not for the identifier's existence.",
+      "properties": {
+        "kind": { "$ref": "#/$defs/identifierKind" },
+        "value": { "type": "string", "minLength": 1 },
+        "platform": { "type": "string", "description": "For usernames or profile URLs, e.g. 'twitter', 'github'." },
+        "source": { "type": "string" },
+        "collected_at": { "$ref": "#/$defs/timestamp" },
+        "confidence": { "$ref": "#/$defs/confidence" },
+        "notes": { "type": "string" }
+      }
+    },
+
+    "address": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An address as observed. Use location_id if the place is its own entity and the residence claim is significant enough to be a relation.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "primary_residence", "residence", "work", "holiday_home",
+            "favorite_hotel", "yacht_location", "other"
+          ],
+          "description": "Aligned with GHOST's location_type options so an address round-trips without being flattened to 'other'."
+        },
+        "label": { "type": "string" },
+        "line": { "type": "string" },
+        "city": { "type": "string" },
+        "region": { "type": "string", "description": "State, province or county; GHOST stores this as 'state'." },
+        "postal_code": { "type": "string" },
+        "country": { "type": "string", "description": "Country name or ISO 3166-1 alpha-3 code; GHOST stores free text here, so both are allowed." },
+        "latitude": { "type": "number", "minimum": -90, "maximum": 90 },
+        "longitude": { "type": "number", "minimum": -180, "maximum": 180 },
+        "valid_from": { "$ref": "#/$defs/partialDate" },
+        "valid_to": { "$ref": "#/$defs/partialDate" },
+        "location_id": { "type": "string" },
+        "source": { "type": "string" },
+        "notes": { "type": "string" }
+      }
+    },
+
+    "entity": {
+      "type": "object",
+      "required": ["id", "type", "name"],
+      "additionalProperties": false,
+      "description": "Identity-level record. Anything that is true only in relation to another entity (position, ownership, membership, tenure) belongs on a relation, not here.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*:[A-Za-z0-9._-]+$",
+          "description": "Stable, namespace-prefixed ID, e.g. 'person:jane-doe-01', 'org:acme-holdings'. Never the database's auto-increment."
+        },
+        "type": { "$ref": "#/$defs/entityType" },
+        "name": { "type": "string", "minLength": 1, "description": "Display name. For people, 'Given Family' or the name as most reliably documented." },
+
+        "first_name": { "type": "string" },
+        "middle_name": { "type": "string" },
+        "patronymic": { "type": "string" },
+        "last_name": { "type": "string" },
+        "name_suffix": { "type": "string" },
+        "aliases": { "type": "array", "items": { "type": "string" } },
+
+        "birth_date": { "$ref": "#/$defs/partialDate" },
+        "birth_place": { "type": "string" },
+        "death_date": { "$ref": "#/$defs/partialDate" },
+        "nationality": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Z]{3}$" },
+          "description": "ISO 3166-1 alpha-3 codes, e.g. 'GBR', 'AUS'."
+        },
+        "gender": { "type": "string" },
+        "occupation": { "type": "string", "description": "General occupation only; a role at a specific organisation goes on the relation's 'role'." },
+        "description": { "type": "string" },
+
+        "identifiers": { "type": "array", "items": { "$ref": "#/$defs/identifier" } },
+        "addresses": { "type": "array", "items": { "$ref": "#/$defs/address" } },
+
+        "external_ids": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "IDs in other systems, e.g. { \"ghost_person_id\": \"19\", \"opensanctions\": \"Q12345\" }."
+        },
+        "tlp": { "$ref": "#/$defs/tlp" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "string" },
+        "custom": {
+          "type": "object",
+          "description": "Escape hatch for tool-specific or one-off fields. Not portable; prefer a registered field when one exists."
+        }
+      }
+    },
+
+    "evidenceKind": {
+      "enum": [
+        "registry_filing", "government_record", "court_record", "corporate_record",
+        "financial_record", "document", "media_report", "platform_profile",
+        "shared_identifier", "co_location", "communication_record",
+        "witness_statement", "sensor_observation", "inference", "other"
+      ],
+      "description": "What kind of basis this item is. 'shared_identifier' and 'co_location' mark associative links, which are weaker than a filing naming both parties."
+    },
+
+    "evidence": {
+      "type": "object",
+      "required": ["kind", "source"],
+      "additionalProperties": false,
+      "description": "One item supporting (or contradicting) the relation. Keep one object per independent source rather than merging them.",
+      "properties": {
+        "kind": { "$ref": "#/$defs/evidenceKind" },
+        "source": { "type": "string", "description": "Named source: register, publication, dataset, tool or person." },
+        "url": { "type": "string", "format": "uri" },
+        "collected_at": { "$ref": "#/$defs/timestamp" },
+        "excerpt": { "type": "string", "description": "Short quote or the decisive detail, so the claim can be checked without the original." },
+        "supports": {
+          "enum": ["yes", "no"],
+          "default": "yes",
+          "description": "Use 'no' for evidence that argues against the relation; the record can then still be disputed or refuted."
+        },
+        "confidence": { "$ref": "#/$defs/confidence" }
+      }
+    },
+
+    "relation": {
+      "type": "object",
+      "required": ["id", "from", "to", "predicate"],
+      "additionalProperties": false,
+      "description": "An asserted link between two entities. Answers who (from/to), what (predicate + role), how (evidence), why (rationale + context) and how strongly (confidence, verification, corroboration). Direction follows the predicate's definition; the predicate registry supplies the inverse and whether the predicate is symmetric.",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "Stable ID for this assertion, e.g. 'rel:davies-acme-director-2016'." },
+        "from": { "type": "string", "description": "Entity ID of the subject." },
+        "to": { "type": "string", "description": "Entity ID of the object." },
+        "predicate": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "Controlled term from the predicate registry, e.g. 'director_of', 'same_as', 'associate_of'." },
+        "role": { "type": "string", "description": "Qualifier for this instance, e.g. 'Managing Director', 'Signatory', 'flatmate 2014-2016'." },
+
+        "valid_from": { "$ref": "#/$defs/partialDate" },
+        "valid_to": { "$ref": "#/$defs/partialDate" },
+        "observed_at": { "$ref": "#/$defs/partialDate", "description": "When the link was observed, if that differs from when it was true." },
+
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
+        "rationale": { "type": "string", "description": "Why the evidence yields this link, especially for inferred or associative relations." },
+        "confidence": { "$ref": "#/$defs/confidence" },
+        "verification": {
+          "enum": ["unverified", "corroborated", "disputed", "refuted"],
+          "default": "unverified"
+        },
+        "corroboration": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Count of independent sources agreeing. Independent, not a count of rows."
+        },
+        "context": { "type": "string", "description": "Case, hypothesis or operation this assertion belongs to." },
+        "tlp": { "$ref": "#/$defs/tlp" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "string" }
+      }
+    }
+  },
+
+  "examples": [
+    {
+      "schema_version": "1.0",
+      "title": "Acme Holdings example",
+      "tlp": "GREEN",
+      "entities": [
+        {
+          "id": "person:jane-doe-01",
+          "type": "person",
+          "name": "Jane Doe",
+          "first_name": "Jane",
+          "last_name": "Doe",
+          "aliases": ["J. Doe"],
+          "birth_date": "1979",
+          "nationality": ["GBR"],
+          "identifiers": [
+            {
+              "kind": "email",
+              "value": "jane.doe@example.com",
+              "source": "platform profile",
+              "collected_at": "2026-12-20T10:12:00Z"
+            }
+          ],
+          "addresses": [
+            {
+              "kind": "primary_residence",
+              "line": "***REMOVED*** Rd",
+              "city": "***REMOVED***",
+              "region": "GA",
+              "postal_code": "30204",
+              "country": "USA",
+              "latitude": ***REMOVED***,
+              "longitude": ***REMOVED***
+            }
+          ],
+          "external_ids": { "ghost_person_id": "2:19" }
+        },
+        {
+          "id": "org:acme-holdings",
+          "type": "org",
+          "name": "Acme Holdings Ltd",
+          "identifiers": [
+            { "kind": "registration_number", "value": "09876543" }
+          ]
+        }
+      ],
+      "relations": [
+        {
+          "id": "rel:doe-acme-director-2016",
+          "from": "person:jane-doe-01",
+          "to": "org:acme-holdings",
+          "predicate": "director_of",
+          "role": "Managing Director",
+          "valid_from": "2016-03",
+          "evidence": [
+            {
+              "kind": "registry_filing",
+              "source": "Companies House",
+              "url": "https://find-and-update.company-information.service.gov.uk/company/09876543/officers",
+              "collected_at": "2026-12-20T10:20:00Z",
+              "excerpt": "Appointed director 14 March 2016."
+            }
+          ],
+          "rationale": "Incorporation and officer filings name her sole director from appointment to dissolution.",
+          "confidence": 95,
+          "verification": "corroborated",
+          "corroboration": 2,
+          "tlp": "GREEN"
+        }
+      ]
+    }
+  ]
+}
