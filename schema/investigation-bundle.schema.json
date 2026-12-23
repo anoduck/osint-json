@@ -240,13 +240,13 @@
           "addresses": [
             {
               "kind": "primary_residence",
-              "line": "McCollum Rd",
-              "city": "Barnesville",
-              "region": "GA",
-              "postal_code": "30204",
+              "line": "Sesame St",
+              "city": "New York City",
+              "region": "NY",
+              "postal_code": "10023",
               "country": "USA",
-              "latitude": 33.014774,
-              "longitude": -84.179762
+              "latitude": 40.785091,
+              "longitude": -73.968285
             }
           ],
           "external_ids": { "ghost_person_id": "2:19" }
