@@ -34,7 +34,7 @@ ENV_FILE := ".env"
 EXPORT_FILE := EXPORTS + "/project-" + OLD_PROJ + "-" + DATE + ".json"
 REBUILT := IMPORTS + "/rebuilt.json"
 
-# NEW_ID_FILE := ".ghost-new-project"
+CHAT_DATA := "data/ghost-import.json"
 
 # -------------------------
 # Defaults
@@ -107,6 +107,7 @@ clean: fetch
 # -------------------------------------------------------
 
 # step 3 — create the new empty project, store its id as NEW_PROJ in .env
+[group('Project Management')]
 new-project name="{{NEW_PROJECT}}": _guard
     #!/usr/bin/env bash
     set -euo pipefail
@@ -122,7 +123,7 @@ new-project name="{{NEW_PROJECT}}": _guard
 
 # ---------------------------------------------------------------------------
 # step 4 — push the rebuilt file into the new project, then verify live
-# step 4 — push the rebuilt file into the new project, then verify live
+[group('Project Management')]
 push: _guard
     #!/usr/bin/env bash
     set -euo pipefail
@@ -137,6 +138,7 @@ push: _guard
 
 # ---------------------------------------------------------------------------
 # step 5 — drop the old project (only after step 4 looks right)
+[group('Project Management')]
 drop CONFIRM="{{OLD_PROJ_NAME}}": _guard
     @if [ -z "{{CONFIRM}}" ]; then \
         echo 'set OLD_PROJ_NAME in .env or pass CONFIRM="<project name>"' >&2; exit 1; fi
@@ -144,7 +146,15 @@ drop CONFIRM="{{OLD_PROJ_NAME}}": _guard
 
 # ---------------------------------------------------------------------------
 # the whole sequence: fetch -> clean -> new-project -> push/verify
+[group('Project Management')]
 rebuild: clean new-project push
+
+# ---------------------------------------------------------------------------
+
+# Import output generated from AI Chat into Ghost
+[group('Import')]
+ingest:
+	{{GHOST}} ingest {{CHAT_DATA}} --template {{EXPORT_FILE}} -o {{IMPORTS}}/import.json
 
 # ---------------------------------------------------------------------------
 
@@ -156,3 +166,9 @@ rebuild: clean new-project push
 
 # prune: _guard
     # {{GHOST}} prune --recovery {{RECOVERY}} --project {{OLD_PROJ}} --execute
+
+# ---------------------------------------------------------------------------
+# Curl an API mapping from Ghost
+[group('dev')]
+grep_api:
+	curl -H "Authorization: Bearer {{GHOST_TOKEN}}" http://{{GHOST_URL}}/api/openapi.json -o openapi-$(date +%F).json
