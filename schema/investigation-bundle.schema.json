@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.invalid/schemas/investigation-bundle-1.1.json",
+  "$id": "https://example.invalid/schemas/investigation-bundle-1.2.json",
   "title": "Investigation Bundle",
-  "description": "Portable bundle of entity records and relation records for people-focused investigations. Entities carry identity-level attributes only; anything true of one specific pairing (role, tenure, strength, basis) lives on a relation. Keys are snake_case and flat so records can be authored or corrected by hand. Dates may be partial (YYYY, YYYY-MM, YYYY-MM-DD) because investigation dates usually are.",
+  "description": "Portable bundle of entity records and relation records for people-focused investigations. Entities carry identity-level attributes only; anything true of one specific pairing (role, tenure, strength, basis) lives on a relation. Keys are snake_case and flat so records can be authored or corrected by hand. Dates may be partial (YYYY, YYYY-MM, YYYY-MM-DD) because investigation dates usually are. Person-only fields (deceased, date_of_death) and org-only fields (trade_names, no_owner) are enforced by a oneOf on entity type.",
   "type": "object",
   "required": ["schema_version", "entities", "relations"],
   "additionalProperties": false,
   "properties": {
-    "schema_version": { "const": "1.0" },
+    "schema_version": { "const": "1.2" },
     "title": { "type": "string", "description": "Human label for the bundle, e.g. the project or case name." },
     "exported_at": { "$ref": "#/$defs/timestamp" },
     "tlp": { "$ref": "#/$defs/tlp" },
@@ -97,11 +97,11 @@
       }
     },
 
-    "entity": {
+    "entityBase": {
       "type": "object",
       "required": ["id", "type", "name"],
       "additionalProperties": false,
-      "description": "Identity-level record. Anything that is true only in relation to another entity (position, ownership, membership, tenure) belongs on a relation, not here.",
+      "description": "Identity-level record. Anything that is true only in relation to another entity (position, ownership, membership, tenure) belongs on a relation, not here. All properties are declared here so additionalProperties: false can apply; the type-specific prohibitions are enforced by the oneOf in $defs/entity.",
       "properties": {
         "id": {
           "type": "string",
@@ -120,7 +120,15 @@
 
         "birth_date": { "$ref": "#/$defs/partialDate" },
         "birth_place": { "type": "string" },
-        "death_date": { "$ref": "#/$defs/partialDate" },
+        "date_of_death": {
+          "$ref": "#/$defs/partialDate",
+          "description": "Person only. Date of death when known; same key as GHOST's person date_of_death. May be partial (YYYY, YYYY-MM, YYYY-MM-DD)."
+        },
+        "deceased": {
+          "type": "boolean",
+          "default": false,
+          "description": "Person only. True when the person is known to be deceased. Death may be established without a date (obituary, court record), so this is separate from date_of_death; GHOST stores the same pair as deceased / date_of_death. Do not use the investigation 'status' for this."
+        },
         "nationality": {
           "type": "array",
           "items": { "type": "string", "pattern": "^[A-Z]{3}$" },
@@ -129,6 +137,16 @@
         "gender": { "type": "string" },
         "occupation": { "type": "string", "description": "General occupation only; a role at a specific organisation goes on the relation's 'role'." },
         "description": { "type": "string" },
+        "trade_names": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Org only. Trading names / DBAs beyond the registered name, e.g. 'Sexton Law Firm LLC'. Same key as GHOST's business trade_names."
+        },
+        "no_owner": {
+          "type": "boolean",
+          "default": false,
+          "description": "Org only. True when the org has no identifiable owner. Ownership itself is a relation (e.g. owns); this flag records that there is none to assert. Same key as GHOST's business no_owner."
+        },
 
         "identifiers": { "type": "array", "items": { "$ref": "#/$defs/identifier" } },
         "addresses": { "type": "array", "items": { "$ref": "#/$defs/address" } },
@@ -146,6 +164,46 @@
           "description": "Escape hatch for tool-specific or one-off fields. Not portable; prefer a registered field when one exists."
         }
       }
+    },
+
+    "entity": {
+      "description": "An entity record: the shared entityBase plus exactly one type branch of the oneOf. Person branches forbid trade_names/no_owner; the org branch forbids deceased/date_of_death; every other entity type forbids all four.",
+      "allOf": [
+        { "$ref": "#/$defs/entityBase" },
+        {
+          "oneOf": [
+            {
+              "title": "person",
+              "properties": {
+                "type": { "const": "person" },
+                "trade_names": false,
+                "no_owner": false
+              },
+              "required": ["type"]
+            },
+            {
+              "title": "org",
+              "properties": {
+                "type": { "const": "org" },
+                "deceased": false,
+                "date_of_death": false
+              },
+              "required": ["type"]
+            },
+            {
+              "title": "other entity types",
+              "properties": {
+                "type": { "enum": ["location", "asset", "property", "wallet", "wireless_network", "identifier", "document", "event", "other"] },
+                "deceased": false,
+                "date_of_death": false,
+                "trade_names": false,
+                "no_owner": false
+              },
+              "required": ["type"]
+            }
+          ]
+        }
+      ]
     },
 
     "evidenceKind": {
@@ -216,7 +274,7 @@
 
   "examples": [
     {
-      "schema_version": "1.0",
+      "schema_version": "1.2",
       "title": "Acme Holdings example",
       "tlp": "GREEN",
       "entities": [
@@ -228,6 +286,7 @@
           "last_name": "Doe",
           "aliases": ["J. Doe"],
           "birth_date": "1979",
+          "deceased": false,
           "nationality": ["GBR"],
           "identifiers": [
             {
@@ -255,6 +314,8 @@
           "id": "org:acme-holdings",
           "type": "org",
           "name": "Acme Holdings Ltd",
+          "trade_names": ["Acme Holdings"],
+          "no_owner": false,
           "identifiers": [
             { "kind": "registration_number", "value": "09876543" }
           ]
