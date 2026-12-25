@@ -1,0 +1,199 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+    paths:
+      - "ghost.py"
+      - "schema/**"
+      - "ghost-recovery.json"
+      - "test-data/**"
+      - ".github/workflows/ci.yml"
+  pull_request:
+    paths:
+      - "ghost.py"
+      - "schema/**"
+      - "ghost-recovery.json"
+      - "test-data/**"
+      - ".github/workflows/ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Byte-compile
+        run: python3 -m py_compile ghost.py
+
+      - name: CLI parses
+        run: |
+          python3 ghost.py --help > /dev/null
+          for sub in to-bundle to-ghost ingest clean check fetch new-project push prune drop-project; do
+            python3 ghost.py "$sub" --help > /dev/null
+          done
+
+      - name: Smoke test — bundle 1.0 upgrade and to-ghost
+        run: |
+          cat > bundle.json <<'EOF'
+          {
+            "schema_version": "1.0",
+            "title": "smoke",
+            "entities": [
+              {
+                "id": "person:smoke-1",
+                "type": "person",
+                "name": "Jane Doe",
+                "death_date": "2020-01-02"
+              },
+              {
+                "id": "org:smoke-1",
+                "type": "org",
+                "name": "Smoke Test LLC",
+                "trade_names": ["Smoke Test"],
+                "no_owner": true
+              }
+            ],
+            "relations": [
+              {
+                "id": "rel:smoke-1",
+                "from": "person:smoke-1",
+                "to": "org:smoke-1",
+                "predicate": "director_of",
+                "verification": "unverified"
+              }
+            ]
+          }
+          EOF
+          python3 ghost.py to-ghost bundle.json \
+            --registry schema/predicate-registry.json \
+            --project 1 -o ghost-import.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open("ghost-import.json"))["data"]
+          p = d["people"][0]
+          b = d["businesses"][0]
+          assert p["date_of_death"] == "2020-01-02", p
+          assert p["deceased"] is False, p
+          assert b["trade_names"] == ["Smoke Test"], b
+          assert b["no_owner"] is True, b
+          assert len(d["relationships"]) == 1, d["relationships"]
+          print("smoke ok")
+          PY
+
+      - name: Smoke test — check reports nothing dangling
+        run: |
+          python3 ghost.py check ghost-import.json \
+            | tee check.txt
+          if grep -E '^(DANGLING|DUPLICATE)' check.txt; then
+            echo "check reported problems" >&2
+            exit 1
+          fi
+
+  schema:
+    name: JSON schema and data files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install jsonschema
+        run: python3 -m pip install "jsonschema>=4.18"
+
+      - name: Validate schema is well-formed (draft 2020-12)
+        run: |
+          python3 - <<'PY'
+          import json
+          from jsonschema import Draft202012Validator
+          schema = json.load(open("schema/investigation-bundle-schema.json"))
+          Draft202012Validator.check_schema(schema)
+          print("schema ok, version", schema.get("properties", {}).get("schema_version", {}).get("const"))
+          assert schema["properties"]["schema_version"]["const"] == "1.2"
+          PY
+
+      - name: Validate the embedded example (if present)
+        run: |
+          python3 - <<'PY'
+          import json
+          from jsonschema import Draft202012Validator
+          schema = json.load(open("schema/investigation-bundle-schema.json"))
+          example = schema.get("examples") or schema.get("example")
+          if isinstance(example, list) and example:
+              example = example[0]
+          if not example:
+              print("no embedded example; skipped")
+          else:
+              Draft202012Validator(schema).validate(example)
+              print("example ok")
+          PY
+
+      - name: Validate predicate registry structure
+        run: |
+          python3 - <<'PY'
+          import json
+          reg = json.load(open("schema/predicate-registry.json"))
+          assert "predicates" in reg and isinstance(reg["predicates"], dict), "no predicates"
+          gh = reg.get("adapters", {}).get("ghost")
+          assert gh, "no adapters.ghost block"
+          for key in ("entity_tables", "connection_types", "location_types", "fallback"):
+              assert key in gh, f"adapters.ghost missing {key}"
+          # every connection type must name a predicate that exists
+          preds = set(reg["predicates"])
+          for gtype, spec in gh["connection_types"].items():
+              assert spec["predicate"] in preds, (gtype, spec["predicate"])
+          print(f"registry ok: {len(preds)} predicates, {len(gh['connection_types'])} connection types")
+          PY
+
+      - name: Validate recovery list parses
+        run: |
+          if [ -f ghost-recovery.json ]; then
+            python3 - <<'PY'
+          import json
+          rec = json.load(open("ghost-recovery.json"))
+          assert "actions" in rec and isinstance(rec["actions"], list)
+          for i, a in enumerate(rec["actions"]):
+              assert a.get("op") in {"merge", "delete", "add", "relate", "set"}, (i, a.get("op"))
+          print(f"recovery list ok: {len(rec['actions'])} actions")
+          PY
+          else
+            echo "no ghost-recovery.json; skipped"
+          fi
+
+      - name: Validate any bundle JSON in test-data/
+        run: |
+          if [ -d test-data ]; then
+            python3 - <<'PY'
+          import glob, json
+          from jsonschema import Draft202012Validator
+          schema = json.load(open("schema/investigation-bundle-schema.json"))
+          v = Draft202012Validator(schema)
+          found = 0
+          for path in sorted(glob.glob("test-data/*.json")):
+              doc = json.load(open(path))
+              if "schema_version" in doc and "entities" in doc:
+                  v.validate(doc)
+                  found += 1
+                  print("valid bundle:", path)
+          if not found:
+              print("no bundles in test-data; skipped")
+          PY
+          else
+            echo "no test-data directory; skipped"
+          fi
