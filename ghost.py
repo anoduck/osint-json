@@ -26,6 +26,9 @@ A template export is used solely as an envelope (project block, modelOptions,
 cases) — never as data to carry along. GHOST values (connection types, option
 lists) come from the predicate registry (schema/predicate-registry.json).
 
+Bundles: schema_version 1.2 is emitted. to-ghost also accepts 1.0 and 1.1 and
+upgrades them in memory to 1.2 (mapping death_date -> date_of_death).
+
 Folders (repo root):
   data/      raw data (AI chat output, other tools)
   exports/   GHOST export files
@@ -67,6 +70,9 @@ from datetime import datetime, timezone
 
 REGISTRY_FILENAMES = ("predicate-registry.json", "registry.json")
 RECOVERY_FILENAME = "ghost-recovery.json"
+
+BUNDLE_VERSION = "1.2"
+BUNDLE_ACCEPTED = ("1.0", "1.1", "1.2")
 
 COLLECTIONS = (
     "people", "businesses", "cryptoWallets", "relationships",
@@ -186,6 +192,37 @@ class Registry:
 
 
 # ---------------------------------------------------------------------------
+# bundle version handling
+# ---------------------------------------------------------------------------
+
+def upgrade_bundle(bundle):
+    """Accept bundle schema 1.0, 1.1 or 1.2 and return a 1.2 copy.
+
+    1.0/1.1 used 'death_date' on person entities; 1.2 renamed it to
+    'date_of_death' to match GHOST. Neither version carried 'deceased',
+    'trade_names' or 'no_owner' — those default (false / []) on export.
+    """
+    b = json.loads(json.dumps(bundle))
+    ver = str(b.get("schema_version") or "1.0")
+    if ver not in BUNDLE_ACCEPTED:
+        raise SystemExit(f"bundle schema_version {ver!r} is not supported "
+                         f"(accepted: {', '.join(BUNDLE_ACCEPTED)})")
+    if ver in ("1.0", "1.1"):
+        moved = 0
+        for ent in b.get("entities", []) or []:
+            if "death_date" in ent:
+                val = ent.pop("death_date")
+                if ent.get("date_of_death") in (None, ""):
+                    ent["date_of_death"] = val
+                moved += 1
+        if moved:
+            print(f"upgrade: bundle schema {ver} -> {BUNDLE_VERSION}; "
+                  f"mapped {moved} death_date -> date_of_death", file=sys.stderr)
+        b["schema_version"] = BUNDLE_VERSION
+    return b
+
+
+# ---------------------------------------------------------------------------
 # GHOST -> bundle  (unchanged from ghost-adapter.py)
 # ---------------------------------------------------------------------------
 
@@ -202,6 +239,10 @@ def ghost_person_to_entity(p, project_id, reg):
         ent["aliases"] = list(p["aliases"])
     if p.get("date_of_birth"):
         ent["birth_date"] = p["date_of_birth"]
+    if p.get("deceased"):
+        ent["deceased"] = True
+    if p.get("date_of_death") or p.get("dateOfDeath"):
+        ent["date_of_death"] = p.get("date_of_death") or p.get("dateOfDeath")
 
     ids = []
     for od in p.get("osint_data") or []:
@@ -278,6 +319,11 @@ def ghost_business_to_entity(b, project_id):
 
     if b.get("notes"):
         ent["notes"] = b["notes"]
+
+    if b.get("trade_names"):
+        ent["trade_names"] = list(b["trade_names"])
+    if b.get("no_owner"):
+        ent["no_owner"] = True
 
     custom = {"ghost_business_id": f"{b.get('project_id')}:{b['id']}"}
     for k in ("type", "industry", "status", "owner_person_id", "owner_business_id",
@@ -417,7 +463,7 @@ def bundle_from_ghost(export, reg, project_id=None):
         relations.append(rel)
 
     return {
-        "schema_version": "1.0",
+        "schema_version": BUNDLE_VERSION,
         "title": next((p["name"] for p in data.get("projects", [])
                        if p.get("id") == project_id), f"GHOST project {project_id}"),
         "exported_at": export.get("exportDate") or now_iso(),
@@ -441,6 +487,9 @@ def empty_envelope(version="1.5"):
 
 
 def ghost_from_bundle(bundle, reg, template=None, project_id=None):
+    # Accept 1.0 / 1.1 bundles as well; they are upgraded to 1.2 here.
+    bundle = upgrade_bundle(bundle)
+
     # The template is an ENVELOPE only. Its records are NOT copied into the
     # output: GHOST's importer appends, so echoing them back would duplicate
     # everything already in the project.
@@ -501,6 +550,8 @@ def ghost_from_bundle(bundle, reg, template=None, project_id=None):
                 "patronymic": ent.get("patronymic"),
                 "aliases": ent.get("aliases", []),
                 "date_of_birth": ent.get("birth_date"),
+                "deceased": bool(ent.get("deceased", False)),
+                "date_of_death": ent.get("date_of_death"),
                 "category": gh.get("ghost_category"), "status": gh.get("ghost_status"),
                 "crm_status": gh.get("ghost_crm_status"), "case_name": gh.get("ghost_case_name"),
                 "profile_picture_url": gh.get("ghost_profile_picture_url"),
@@ -524,6 +575,8 @@ def ghost_from_bundle(bundle, reg, template=None, project_id=None):
                 "owner_person_id": None, "registration_number": None,
                 "registration_date": gh.get("ghost_registration_date"),
                 "status": gh.get("ghost_status", "active"), "employees": [],
+                "trade_names": list(ent.get("trade_names") or []),
+                "no_owner": bool(ent.get("no_owner", False)),
                 "notes": ent.get("notes"),
                 "created_at": now_iso(), "updated_at": now_iso(),
                 "owner_business_id": None, "project_id": project_id,
@@ -626,17 +679,14 @@ def ingest(src, template=None, project_id=None):
 
     if tdata.get("projects"):
         data["projects"] = json.loads(json.dumps(tdata["projects"]))
-    if project_id is None:
-        projs = data["projects"]
-        project_id = projs[0]["id"] if projs else 2
     if not data["projects"]:
         srcp = (sdata.get("projects") or [{}])[0]
-        data["projects"] = [{"id": project_id, "name": srcp.get("name") or "import",
+        data["projects"] = [{"id": project_id or 2, "name": srcp.get("name") or "import",
                              "description": None, "status": "active",
                              "allow_cross_linking": False, "icon": None,
                              "created_at": now_iso()}]
     eps = data["projects"]
-    if eps[0].get("id") != project_id and project_id is not None:
+    if project_id is not None and eps[0].get("id") != project_id:
         eps[0]["id"] = project_id
     proj_id = eps[0]["id"]
 
@@ -752,7 +802,8 @@ def _drop_dangling(data):
 
 PERSON_DEFAULTS = {
     "first_name": None, "last_name": None, "patronymic": None, "aliases": [],
-    "date_of_birth": None, "category": None, "status": None, "crm_status": None,
+    "date_of_birth": None, "deceased": False, "date_of_death": None,
+    "category": None, "status": None, "crm_status": None,
     "case_name": None, "profile_picture_url": None, "notes": None, "osint_data": [],
     "attachments": [], "connections": [], "locations": [], "custom_fields": {},
     "created_at": None, "updated_at": None, "project_id": None, "case_id": None,
@@ -763,8 +814,9 @@ BUSINESS_DEFAULTS = {
     "state": None, "country": None, "postal_code": None, "latitude": None,
     "longitude": None, "phone": None, "email": None, "website": None,
     "owner_person_id": None, "registration_number": None, "registration_date": None,
-    "status": "active", "employees": [], "notes": None, "created_at": None,
-    "updated_at": None, "owner_business_id": None, "project_id": None, "case_id": None,
+    "status": "active", "employees": [], "trade_names": [], "no_owner": False,
+    "notes": None, "created_at": None, "updated_at": None, "owner_business_id": None,
+    "project_id": None, "case_id": None,
 }
 
 TABLE = {"person": "people", "business": "businesses"}
@@ -1091,6 +1143,14 @@ def check_export(export, prev=None):
                 print(f"NOTICE person {p['id']} case_name {p.get('case_name')!r} "
                       f"!= case {p['case_id']} name {cn!r}")
 
+    # --- deceased / date_of_death consistency
+    for p in people:
+        if not p.get("deceased") and re.search(r"\b(deceased|died|obituary)\b",
+                                               p.get("notes") or "", re.I):
+            print(f"NOTICE person {p['id']} notes suggest deceased but deceased=false")
+        if p.get("deceased") and not p.get("date_of_death"):
+            print(f"NOTICE person {p['id']} deceased=true without date_of_death")
+
     # --- duplicated (symmetrical) relationships and identical-note mirror pairs
     keys = {}
     for r in rels:
@@ -1274,7 +1334,11 @@ def _relate_body(project, st, sid, tt, tid, rtype, note=None, case_id=None):
 
 
 def _person_create_body(project, rec):
-    """Map an export-format person record to the PersonCreate schema (camelCase)."""
+    """Map an export-format person record to the PersonCreate schema.
+
+    PersonCreate (OpenAPI v3.5.1) is camelCase except for project_id and
+    case_id; deceased is a plain boolean and dateOfDeath is a string or null.
+    """
     body = {
         "firstName": rec.get("first_name") or rec.get("name") or "Unknown",
         "project_id": project,
@@ -1283,6 +1347,8 @@ def _person_create_body(project, rec):
         "lastName": rec.get("last_name"),
         "patronymic": rec.get("patronymic"),
         "dateOfBirth": rec.get("date_of_birth"),
+        "deceased": True if rec.get("deceased") else None,
+        "dateOfDeath": rec.get("date_of_death") or rec.get("dateOfDeath"),
         "category": rec.get("category"),
         "status": rec.get("status"),
         "crmStatus": rec.get("crm_status"),
@@ -1299,16 +1365,98 @@ def _person_create_body(project, rec):
     return body
 
 
+def _business_create_body(project, rec):
+    """Map an export-format business record to the BusinessCreate schema.
+
+    BusinessCreate (OpenAPI v3.5.1): required name + project_id; no_owner is a
+    boolean and trade_names an array of up to 50 strings of <=255 chars.
+    """
+    body = {
+        "name": rec.get("name") or "Unknown",
+        "project_id": project,
+    }
+    optional = {
+        "type": rec.get("type"),
+        "industry": rec.get("industry"),
+        "address": rec.get("address"),
+        "city": rec.get("city"),
+        "state": rec.get("state"),
+        "country": rec.get("country"),
+        "postal_code": rec.get("postal_code"),
+        "latitude": rec.get("latitude"),
+        "longitude": rec.get("longitude"),
+        "phone": rec.get("phone"),
+        "email": rec.get("email"),
+        "website": rec.get("website"),
+        "owner_person_id": rec.get("owner_person_id"),
+        "owner_business_id": rec.get("owner_business_id"),
+        "registration_number": rec.get("registration_number"),
+        "registration_date": rec.get("registration_date"),
+        "status": rec.get("status"),
+        "notes": rec.get("notes"),
+        "case_id": rec.get("case_id"),
+        "trade_names": rec.get("trade_names") or None,
+        "no_owner": True if rec.get("no_owner") else None,
+        "employees": rec.get("employees") or None,
+    }
+    for k, v in optional.items():
+        if v not in (None, "", []):
+            body[k] = v
+    return body
+
+
+def _ref_endpoint(v, etype, refs):
+    """Resolve a relate endpoint: {'ref': name}, 'ref:name', a bare ref name,
+    or a plain id."""
+    if isinstance(v, dict) and "ref" in v:
+        return refs.get(v["ref"])
+    if isinstance(v, str):
+        key = v[4:] if v.startswith("ref:") else v
+        if key in refs:
+            return refs[key]
+    return (etype, v)
+
+
+def _maybe_relate_add(conf, project, act, rec, args, refs):
+    """POST a recovery 'add' action to the matching create endpoint —
+    /api/people (PersonCreate) or /api/businesses (BusinessCreate).
+    Dry run unless --execute. The new id is stored as refs[act['ref']]."""
+    etype = act.get("type", "person")
+    if etype == "business":
+        endpoint = "/businesses"
+        body = _business_create_body(project, rec)
+        label = f"business {body.get('name')}"
+    else:
+        endpoint = "/people"
+        body = _person_create_body(project, rec)
+        label = f"person {body.get('firstName')} {body.get('lastName') or ''}".strip()
+    if not args.execute:
+        print(f"plan: create {label}")
+        return None, None
+    status, resp = api_call(conf, "POST", endpoint, body=body)
+    if status not in (200, 201):
+        _fail(f"create {etype}", status, resp)
+    new_id = resp.get("id") if isinstance(resp, dict) else None
+    print(f"created {label} -> id {new_id}")
+    ref = act.get("ref")
+    if ref and new_id is not None:
+        refs[ref] = (etype, new_id)
+        print(f"  ref {ref} = {etype}:{new_id}")
+    return status, resp
+
+
 def cmd_prune(args):
     """Apply the deletions (and the preservation part) of a recovery list to the
     LIVE project through the API.
 
     GHOST cannot change a relationship's endpoints (RelationshipUpdate covers
     only case_id, relationship_type, note), and deleting a record cascades to
-    its relationships. So for every `merge` the re-pointed relationships are
-    created on the keeper FIRST, then the dropped record is DELETEd.
+    its relationships. So re-pointed relationships, the 'add' records, and the
+    'relate' rows are created FIRST; the dropped records are DELETEd last.
 
-    Only merge / delete / add(person) / relate are applied here. A full rebuild
+    Applied ops: merge (business/person), delete, add (person/business),
+    relate (endpoints may be ids or {'ref': ...} created earlier). 'set' is
+    not applied here (no endpoint accepts arbitrary field sets). A full rebuild
     is still cleaner: `clean` the export, `new-project`, `push`."""
     conf = api_config(args)
     project = args.project
@@ -1385,9 +1533,36 @@ def cmd_prune(args):
                 ids = act.get("ids") or [act.get("id")]
                 plan += [(act["type"], i) for i in ids]
 
-            elif op == "add" and act.get("type") == "person":
+            elif op == "add":
                 rec = act.get("record") or {}
-                status, body = _maybe_relate_add(conf, project, act, rec, args)
+                _maybe_relate_add(conf, project, act, rec, args, refs)
+
+            elif op == "relate":
+                st = act.get("source_type", "person")
+                tt = act.get("target_type", "person")
+                src = _ref_endpoint(act.get("source"), st, refs)
+                dst = _ref_endpoint(act.get("target"), tt, refs)
+                if src is None or dst is None:
+                    if args.execute:
+                        warn(f"relate: unresolved endpoint (ref not created?); skipped: {act}")
+                    else:
+                        print(f"plan: relate {act.get('relationship_type')} (...) "
+                              f"— endpoints resolve after the add is created")
+                    continue
+                rows = [(src, dst)]
+                if act.get("mirror"):
+                    rows.append((dst, src))
+                for a, b in rows:
+                    key = (a[0], a[1], b[0], b[1], act.get("relationship_type"))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    post_rels.append(_relate_body(
+                        project, a[0], a[1], b[0], b[1],
+                        act.get("relationship_type"), act.get("note"), act.get("case_id")))
+
+            elif op == "set":
+                warn(f"set: not applied by prune (run clean + push to apply field edits)")
 
     if args.ids:
         for item in args.ids.split(","):
@@ -1402,7 +1577,7 @@ def cmd_prune(args):
         return
 
     if post_rels:
-        print(f"plan: create {len(post_rels)} relationship row(s) on the keepers first")
+        print(f"plan: create {len(post_rels)} relationship row(s) before deleting")
         for b in post_rels:
             print(f"  + {b['source_type']} {b['source_id']} -> {b['target_type']} "
                   f"{b['target_id']} [{b['relationship_type']}] {b.get('note') or ''}")
@@ -1419,8 +1594,7 @@ def cmd_prune(args):
         print("dry run — nothing sent (add --execute to apply)")
         return
 
-    if args.recovery and True:
-        # create the repaired links and employee lists before removing anything
+    if args.recovery:
         for b in post_rels:
             status, body = api_call(conf, "POST", "/relationships", body=b)
             if status not in (200, 201):
@@ -1440,23 +1614,6 @@ def cmd_prune(args):
         if status not in (200, 204):
             _fail(f"delete {t}/{i}", status, body)
         print(f"deleted {t}/{i}")
-
-
-def _maybe_relate_add(conf, project, act, rec, args):
-    """POST /api/people for a recovery 'add' action (dry run unless --execute)."""
-    body = _person_create_body(project, rec)
-    if not args.execute:
-        print(f"plan: create person {body.get('firstName')} {body.get('lastName') or ''}".strip())
-        return None, None
-    status, resp = api_call(conf, "POST", "/people", body=body)
-    if status not in (200, 201):
-        _fail("create person", status, resp)
-    new_id = resp.get("id") if isinstance(resp, dict) else None
-    print(f"created person {body.get('firstName')} -> id {new_id}")
-    refs = act.get("ref")
-    if refs and new_id is not None:
-        print(f"  ref {refs} = person:{new_id}")
-    return status, resp
 
 
 # ---------------------------------------------------------------------------
