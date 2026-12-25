@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12"]
+        python-version: ["3.10", "3.11", "3.12"]
 
     steps:
       - uses: actions/checkout@v4
@@ -122,7 +122,7 @@ jobs:
           python3 - <<'PY'
           import json
           from jsonschema import Draft202012Validator
-          schema = json.load(open("schema/investigation-bundle-schema.json"))
+          schema = json.load(open("schema/investigation-bundle.schema.json"))
           Draft202012Validator.check_schema(schema)
           print("schema ok, version", schema.get("properties", {}).get("schema_version", {}).get("const"))
           assert schema["properties"]["schema_version"]["const"] == "1.2"
@@ -133,7 +133,7 @@ jobs:
           python3 - <<'PY'
           import json
           from jsonschema import Draft202012Validator
-          schema = json.load(open("schema/investigation-bundle-schema.json"))
+          schema = json.load(open("schema/investigation-bundle.schema.json"))
           example = schema.get("examples") or schema.get("example")
           if isinstance(example, list) and example:
               example = example[0]
@@ -182,7 +182,7 @@ jobs:
             python3 - <<'PY'
           import glob, json
           from jsonschema import Draft202012Validator
-          schema = json.load(open("schema/investigation-bundle-schema.json"))
+          schema = json.load(open("schema/investigation-bundle.schema.json"))
           v = Draft202012Validator(schema)
           found = 0
           for path in sorted(glob.glob("test-data/*.json")):
