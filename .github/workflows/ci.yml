@@ -150,9 +150,17 @@ jobs:
           assert gh, "no adapters.ghost block"
           for key in ("entity_tables", "connection_types", "location_types", "fallback"):
               assert key in gh, f"adapters.ghost missing {key}"
-          # every connection type must name a predicate that exists
           preds = set(reg["predicates"])
+          # a connection_type may name a predicate or the inverse of one
+          # (e.g. employer -> employs, the inverse of employed_by); ghost.py
+          # resolves the inverse via inverse_to_forward and swaps the ends.
+          inverses = {
+              p["inverse"] for p in reg["predicates"].values()
+              if not p.get("symmetric") and p.get("inverse")
+          }
+          known = preds | inverses
           for gtype, spec in gh["connection_types"].items():
-              assert spec["predicate"] in preds, (gtype, spec["predicate"])
-          print(f"registry ok: {len(preds)} predicates, {len(gh['connection_types'])} connection types")
+              assert spec["predicate"] in known, (gtype, spec["predicate"])
+          print(f"registry ok: {len(preds)} predicates, "
+                f"{len(gh['connection_types'])} connection types")
           PY
