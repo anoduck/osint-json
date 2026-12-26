@@ -29,6 +29,14 @@ lists) come from the predicate registry (schema/predicate-registry.json).
 Bundles: schema_version 1.2 is emitted. to-ghost also accepts 1.0 and 1.1 and
 upgrades them in memory to 1.2 (mapping death_date -> date_of_death).
 
+GHOST requires a person's date of birth to be a full calendar date (YYYY-MM-DD);
+a partial value such as "1979" or "2016-03" gets the person skipped at import.
+This script is deliberately stricter than the bundle schema (which allows
+partial dates): every path that writes a person into a GHOST import file or an
+API create body normalises date_of_birth — valid full dates pass through, a
+partial/invalid value is dropped to null with a warning and the original text
+kept in custom_fields.birth_date_partial. `check` reports non-full birth dates.
+
 Folders (repo root):
   data/      raw data (AI chat output, other tools)
   exports/   GHOST export files
@@ -96,6 +104,68 @@ def warn(msg):
 
 def now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+# ---------------------------------------------------------------------------
+# date of birth validation (GHOST rejects anything that is not a full date)
+# ---------------------------------------------------------------------------
+
+_FULL_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_ISO_DATETIME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})[T ]")
+
+
+def valid_full_date(value):
+    """Return the date as 'YYYY-MM-DD' if value is a real, complete calendar
+    date; otherwise None.
+
+    Accepts 'YYYY-MM-DD' and an ISO datetime (the date part is taken).
+    Partial dates ('1979', '2016-03') and impossible dates ('1979-02-30')
+    return None: GHOST skips a person whose birth date is not a full date.
+    """
+    if value is None or not isinstance(value, str):
+        return None
+    s = value.strip()
+    if not s:
+        return None
+    m = _ISO_DATETIME_RE.match(s)
+    if m:
+        s = m.group(1)
+    if not _FULL_DATE_RE.match(s):
+        return None
+    try:
+        datetime.strptime(s, "%Y-%m-%d")
+    except ValueError:
+        return None
+    return s
+
+
+def sanitize_dob(rec, where=""):
+    """Make rec['date_of_birth'] a full date or null, in place.
+
+    A valid full date is normalised to YYYY-MM-DD. A partial or invalid value
+    is removed from the date field (so GHOST does not skip the person), the
+    original text is stored in custom_fields['birth_date_partial'], and a
+    warning is printed.
+    """
+    if not isinstance(rec, dict):
+        return
+    raw = rec.get("date_of_birth")
+    if raw in (None, ""):
+        rec["date_of_birth"] = None
+        return
+    good = valid_full_date(raw)
+    if good:
+        rec["date_of_birth"] = good
+        return
+    rec["date_of_birth"] = None
+    cf = rec.get("custom_fields")
+    if not isinstance(cf, dict):
+        cf = {}
+        rec["custom_fields"] = cf
+    cf["birth_date_partial"] = str(raw)
+    warn(f"{where or 'person'}: date_of_birth {raw!r} is not a full date "
+         f"(GHOST requires YYYY-MM-DD and would skip the person); "
+         f"set to null, original kept in custom_fields.birth_date_partial")
 
 
 # ---------------------------------------------------------------------------
@@ -561,6 +631,7 @@ def ghost_from_bundle(bundle, reg, template=None, project_id=None):
                 "created_at": now_iso(), "updated_at": now_iso(),
                 "project_id": project_id, "case_id": gh.get("ghost_case_id"),
             }
+            sanitize_dob(rec, f"person {ent['id']}")
             data["people"].append(rec)
             id_map[ent["id"]] = ("person", next_person)
             next_person += 1
@@ -721,6 +792,7 @@ def ingest(src, template=None, project_id=None):
         if q.get("case_id") is not None:
             q["case_id"] = case_map.get(q["case_id"], q["case_id"])
         q["connections"] = []
+        sanitize_dob(q, f"person {p.get('id')}")
         data["people"].append(q)
         pmap[p.get("id")] = n
 
@@ -1021,6 +1093,9 @@ def clean(export, recovery, project_id=None):
         else:
             warn(f"recovery: unknown op {op!r}; skipped")
 
+    for p in data.get("people", []):
+        sanitize_dob(p, f"person {p.get('id')}")
+
     _dedupe_relationships(data)
     _drop_dangling(data)
 
@@ -1150,6 +1225,15 @@ def check_export(export, prev=None):
             print(f"NOTICE person {p['id']} notes suggest deceased but deceased=false")
         if p.get("deceased") and not p.get("date_of_death"):
             print(f"NOTICE person {p['id']} deceased=true without date_of_death")
+
+    # --- date of birth must be a full date or GHOST skips the person on import
+    for p in people:
+        dob = p.get("date_of_birth")
+        if dob in (None, ""):
+            continue
+        if valid_full_date(dob) is None:
+            print(f"NOTICE person {p['id']}: date_of_birth {dob!r} is not a full date "
+                  f"(GHOST will skip this person on import)")
 
     # --- duplicated (symmetrical) relationships and identical-note mirror pairs
     keys = {}
@@ -1338,15 +1422,27 @@ def _person_create_body(project, rec):
 
     PersonCreate (OpenAPI v3.5.1) is camelCase except for project_id and
     case_id; deceased is a plain boolean and dateOfDeath is a string or null.
+    date_of_birth is validated here too: GHOST skips a person whose birth date
+    is not a full date, so a partial value is omitted (with the original kept
+    in custom_fields.birth_date_partial).
     """
     body = {
         "firstName": rec.get("first_name") or rec.get("name") or "Unknown",
         "project_id": project,
     }
+    raw_dob = rec.get("date_of_birth")
+    dob = valid_full_date(raw_dob)
+    if raw_dob not in (None, "") and dob is None:
+        warn(f"person {rec.get('id', '?')}: date_of_birth {raw_dob!r} is not a full date "
+             f"(GHOST requires YYYY-MM-DD and would skip the person); omitted from "
+             f"PersonCreate, original kept in custom_fields.birth_date_partial")
+        cf = dict(rec.get("custom_fields") or {})
+        cf["birth_date_partial"] = str(raw_dob)
+        body["custom_fields"] = cf
     optional = {
         "lastName": rec.get("last_name"),
         "patronymic": rec.get("patronymic"),
-        "dateOfBirth": rec.get("date_of_birth"),
+        "dateOfBirth": dob,
         "deceased": True if rec.get("deceased") else None,
         "dateOfDeath": rec.get("date_of_death") or rec.get("dateOfDeath"),
         "category": rec.get("category"),

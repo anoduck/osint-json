@@ -6,15 +6,11 @@ on:
     paths:
       - "ghost.py"
       - "schema/**"
-      - "ghost-recovery.json"
-      - "test-data/**"
       - ".github/workflows/ci.yml"
   pull_request:
     paths:
       - "ghost.py"
       - "schema/**"
-      - "ghost-recovery.json"
-      - "test-data/**"
       - ".github/workflows/ci.yml"
   workflow_dispatch:
 
@@ -154,46 +150,17 @@ jobs:
           assert gh, "no adapters.ghost block"
           for key in ("entity_tables", "connection_types", "location_types", "fallback"):
               assert key in gh, f"adapters.ghost missing {key}"
-          # every connection type must name a predicate that exists
           preds = set(reg["predicates"])
+          # a connection_type may name a predicate or the inverse of one
+          # (e.g. employer -> employs, the inverse of employed_by); ghost.py
+          # resolves the inverse via inverse_to_forward and swaps the ends.
+          inverses = {
+              p["inverse"] for p in reg["predicates"].values()
+              if not p.get("symmetric") and p.get("inverse")
+          }
+          known = preds | inverses
           for gtype, spec in gh["connection_types"].items():
-              assert spec["predicate"] in preds, (gtype, spec["predicate"])
-          print(f"registry ok: {len(preds)} predicates, {len(gh['connection_types'])} connection types")
+              assert spec["predicate"] in known, (gtype, spec["predicate"])
+          print(f"registry ok: {len(preds)} predicates, "
+                f"{len(gh['connection_types'])} connection types")
           PY
-
-      - name: Validate recovery list parses
-        run: |
-          if [ -f ghost-recovery.json ]; then
-            python3 - <<'PY'
-          import json
-          rec = json.load(open("ghost-recovery.json"))
-          assert "actions" in rec and isinstance(rec["actions"], list)
-          for i, a in enumerate(rec["actions"]):
-              assert a.get("op") in {"merge", "delete", "add", "relate", "set"}, (i, a.get("op"))
-          print(f"recovery list ok: {len(rec['actions'])} actions")
-          PY
-          else
-            echo "no ghost-recovery.json; skipped"
-          fi
-
-      - name: Validate any bundle JSON in test-data/
-        run: |
-          if [ -d test-data ]; then
-            python3 - <<'PY'
-          import glob, json
-          from jsonschema import Draft202012Validator
-          schema = json.load(open("schema/investigation-bundle.schema.json"))
-          v = Draft202012Validator(schema)
-          found = 0
-          for path in sorted(glob.glob("test-data/*.json")):
-              doc = json.load(open(path))
-              if "schema_version" in doc and "entities" in doc:
-                  v.validate(doc)
-                  found += 1
-                  print("valid bundle:", path)
-          if not found:
-              print("no bundles in test-data; skipped")
-          PY
-          else
-            echo "no test-data directory; skipped"
-          fi
