@@ -40,8 +40,6 @@ relation record that answers *who, what, how, why, and how strongly*.
 | `data/` | Raw data: AI-chat output and other tools' exports. |
 | `exports/` | GHOST export files, pulled by `fetch` or the UI. |
 | `imports/` | Files generated for import into GHOST (`rebuilt.json`, …). |
-| `backups/` | Pre-mutation exports and safety copies. |
-| `test-data/` | Optional sample exports and bundles used for local checks. |
 
 > The older `ghost_adapter.py` and `ghost_merge.py` were merged into `ghost.py`; delete them if still present.
 
