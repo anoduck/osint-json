@@ -37,6 +37,14 @@ API create body normalises date_of_birth — valid full dates pass through, a
 partial/invalid value is dropped to null with a warning and the original text
 kept in custom_fields.birth_date_partial. `check` reports non-full birth dates.
 
+GHOST relationship direction (confirmed by the GHOST developer, v3.5+/1.6):
+  - employee / board_member rows run FROM the business TO the person;
+  - owner rows run business -> person when a person owns the business, and
+    owner -> owned when a business owns another business;
+  - two-way links are stored as two rows; one row is enough for a converter.
+The registry's direction_fixes carry `on_export` (the GHOST row direction to
+write) and optional `when_target_type` (reading side); this script reads both.
+
 Folders (repo root):
   data/      raw data (AI chat output, other tools)
   exports/   GHOST export files
@@ -229,11 +237,43 @@ class Registry:
         fb = self.fallback.get("unknown_connection_type", {})
         return fb.get("predicate", "related_to"), bool(fb.get("review", True))
 
-    def direction_fix(self, gtype, source_type):
+    def direction_fix(self, gtype, source_type, target_type=None):
+        """True when a GHOST row of this type, read from source_type to
+        target_type, should be reversed to get the bundle direction.
+
+        A fix with no when_target_type applies to any target; one with
+        when_target_type applies only to that target type (e.g. GHOST's owner
+        row is business->person when a person owns the business, and
+        owner->owned — not reversed — when a business owns another)."""
         for fx in self.direction_fixes:
-            if fx.get("ghost_type", "").lower() == gtype and \
-               fx.get("when_source_type", "").lower() == str(source_type).lower():
-                return bool(fx.get("reverse"))
+            if fx.get("ghost_type", "").lower() != gtype:
+                continue
+            if fx.get("when_source_type", "").lower() != str(source_type).lower():
+                continue
+            want_t = fx.get("when_target_type")
+            if want_t and str(want_t).lower() != str(target_type).lower():
+                continue
+            return bool(fx.get("reverse"))
+        return False
+
+    def export_direction(self, gtype, frm_type, to_type):
+        """True when a bundle row of this GHOST type, from frm_type to to_type,
+        must be swapped so the GHOST row is written in GHOST's direction.
+
+        Uses the `on_export` block of the matching direction_fix (e.g.
+        employee and board_member must be written business -> person)."""
+        for fx in self.direction_fixes:
+            if fx.get("ghost_type", "").lower() != gtype:
+                continue
+            oe = fx.get("on_export")
+            if not oe:
+                continue
+            if (str(oe.get("source_type", "")).lower() == str(frm_type).lower()
+                    and str(oe.get("target_type", "")).lower() == str(to_type).lower()):
+                return False
+            if (str(oe.get("source_type", "")).lower() == str(to_type).lower()
+                    and str(oe.get("target_type", "")).lower() == str(frm_type).lower()):
+                return True
         return False
 
     def apply_note_rules(self, gtype, note, pred, review):
@@ -247,18 +287,44 @@ class Registry:
         return pred, review, False
 
     def check_drift(self, export):
-        opts = export.get("data", {}).get("modelOptions", [])
-        live = {o["option_value"].lower() for o in opts
-                if o.get("model_type") == "connection_type"}
-        if not live:
-            return
-        known = set(self.connection_types)
-        for v in sorted(live - known):
-            warn(f"GHOST connection_type {v!r} is live but not in the registry; "
-                 f"rows using it will import as the fallback predicate")
-        for v in sorted(known - live):
-            warn(f"registry lists GHOST connection_type {v!r}, which is not among "
-                 f"this export's live option values")
+        """Compare the registry against the export's modelOptions.
+
+        GHOST's option ids have gaps (every start uses some ids) — ignore ids
+        and match on model_type + option_value. Deactivated options stay in the
+        list with is_active: false; only active ones are compared. An option
+        missing from the list is deleted, so a registry value not present is
+        genuinely stale. Connection types marked `implicit` (owner) are created
+        by GHOST itself and stay out of the list, so they are skipped.
+        """
+        opts = export.get("data", {}).get("modelOptions", []) or []
+        by_type = {}
+        for o in opts:
+            mt = o.get("model_type")
+            if not mt:
+                continue
+            if o.get("is_active") is False:
+                continue
+            by_type.setdefault(mt, set()).add(str(o.get("option_value", "")).lower())
+
+        live_conn = by_type.get("connection_type", set())
+        if live_conn:
+            known = {k for k, v in self.connection_types.items() if not v.get("implicit")}
+            for v in sorted(live_conn - known):
+                warn(f"GHOST connection_type {v!r} is live but not in the registry; "
+                     f"rows using it will import as the fallback predicate")
+            for v in sorted(known - live_conn):
+                warn(f"registry lists GHOST connection_type {v!r}, which is not among "
+                     f"this export's active option values")
+
+        live_loc = by_type.get("location_type", set())
+        if live_loc:
+            known = {x.lower() for x in self.location_types}
+            for v in sorted(live_loc - known):
+                warn(f"GHOST location_type {v!r} is live but not in the registry; "
+                     f"locations using it will become 'other'")
+            for v in sorted(known - live_loc):
+                warn(f"registry lists GHOST location_type {v!r}, which is not among "
+                     f"this export's active option values")
 
 
 # ---------------------------------------------------------------------------
@@ -484,7 +550,7 @@ def bundle_from_ghost(export, reg, project_id=None):
         pred, review = reg.ghost_map(rtype)
         note = (r.get("note") or "").strip()
 
-        if reg.direction_fix(rtype, st):
+        if reg.direction_fix(rtype, st, tt):
             frm, to = to, frm
         pred, review, rev = reg.apply_note_rules(rtype, note, pred, review)
         if rev:
@@ -701,7 +767,9 @@ def ghost_from_bundle(bundle, reg, template=None, project_id=None):
             if swap:
                 frm, to = to, frm
 
-        if reg.direction_fix(gtype, frm[0]):
+        # GHOST's own direction for this row type (employee / board_member:
+        # business -> person; owner: business -> person when a person owns it).
+        if reg.export_direction(gtype, frm[0], to[0]):
             frm, to = to, frm
 
         bits = []
@@ -729,6 +797,7 @@ def ghost_from_bundle(bundle, reg, template=None, project_id=None):
             next_rel += 1
 
         add_row(frm, to)
+        # One row is enough: GHOST shows a two-way link on both records.
         if pred in reg.symmetric and reg.ghost.get("mirroring", {}).get("emit_reverse_row_for_symmetric"):
             add_row(to, frm)
 
