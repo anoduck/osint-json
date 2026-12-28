@@ -34,7 +34,7 @@ relation record that answers *who, what, how, why, and how strongly*.
 | `schema/investi***REMOVED***tion-bundle-schema.json` | JSON Schema (draft 2020-12) for a bundle: entity records, relation records, identifier, address, evidence. Schema version **1.2**. |
 | `schema/predicate-registry.json` | Controlled predicate vocabulary + `adapters.ghost` mappings. The sole authority for any third-party value. |
 | `ghost.py` | The toolkit: registry-driven converter (GHOST export ⇄ bundle), importer, recovery/clean, checks, and the API client. Stdlib only, Python 3.9+. |
-| `ghost-recovery.json` | Hand-written recovery list for the `***REMOVED***` project rebuild (see [Recovery lists](#recovery-lists)). |
+| `ghost-recovery.json` | Hand-written recovery list for the `[REDACTED]` project rebuild (see [Recovery lists](#recovery-lists)). |
 | `justfile` | Task runner recipes for the rebuild sequence (`fetch`, `check`, `clean`, `new-project`, `push`, `drop`). |
 | `.env` | Local settings and the API token (not committed — `chmod 600`, list in `.gitignore`). |
 | `data/` | Raw data: AI-chat output and other tools' exports. |
@@ -227,7 +227,7 @@ The token is never hardcoded. It is read from `--token` or `$GHOST_TOKEN` and se
 | --- | --- | --- |
 | `fetch --project N -o exports/…` | `GET /api/export?project_id=N` | admin. Writes an export file and prints counts. |
 | `check --api --project N` | `GET /api/export?project_id=N` | runs the same checks on the live project. |
-| `new-project --name "***REMOVED*** v2"` | `POST /api/projects` | admin. Prints the response and the new project id. |
+| `new-project --name "Sarasota v2"` | `POST /api/projects` | admin. Prints the response and the new project id. |
 | `push <file> --project N [--strict]` | `POST /api/import?project_id=N` | admin. The file is sent verbatim (it is already export format), ids remapped, links to missing ends skipped. `--strict` rolls back on any error (otherwise best-effort, HTTP 207 with `errors`). |
 | `prune --recovery <list> --project N [--execute]` | `POST /relationships`, `PUT /businesses/{id}`, `DELETE …` | Dry-run unless `--execute`. Creates re-pointed links, adds, and relates **before** deleting (see the GHOST warning below). |
 | `prune --ids person:28,business:7,relationship:60 --project N [--execute]` | `DELETE` per record | Manual delete list. |

@@ -27,7 +27,7 @@ GHOST_URL := env("GHOST_URL")
 OLD_PROJ := env("OLD_PROJ")
 
 OLD_PROJ_NAME := env("OLD_PROJECT_NAME", "")
-NEW_PROJ_NAME := env("NEW_PROJECT", "***REMOVED*** v2")
+NEW_PROJ_NAME := env("NEW_PROJECT", "Sarasota v2")
 RECOVERY := "ghost-recovery.json"
 ENV_FILE := ".env"
 

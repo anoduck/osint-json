@@ -68,11 +68,11 @@ Usage:
   ghost.py check     exports/project-2.json [--prev exports/older.json]
   ghost.py check     --api --project 2                 # check the live project
   ghost.py fetch     --project 2 -o exports/project-2.json
-  ghost.py new-project --name "***REMOVED*** v2"
+  ghost.py new-project --name "Sarasota v2"
   ghost.py push      imports/rebuilt.json --project 3 [--strict]
   ghost.py prune     --recovery ghost-recovery.json --project 2 [--execute]
   ghost.py prune     --ids person:28,business:7,relationship:60 --project 2 [--execute]
-  ghost.py drop-project 2 --confirm "***REMOVED***"
+  ghost.py drop-project 2 --confirm "[REDACTED]"
 
 Registry resolution: --registry, $GHOST_REGISTRY, ./predicate-registry.json,
 ./registry.json, <script-dir>, <script-dir>/schema/.

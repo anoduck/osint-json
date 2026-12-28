@@ -61,7 +61,7 @@ Every person MUST have a non-empty `first_name` — use a placeholder such as `"
   "attachments": [],
   "connections": [],
   "locations": [
-    { "type": "primary_residence", "label": "", "address": "12 Main St", "city": "***REMOVED***", "state": "***REMOVED***", "postal_code": "***REMOVED***", "country": "USA", "latitude": null, "longitude": null, "notes": "" }
+    { "type": "primary_residence", "label": "", "address": "12 Main St", "city": "[REDACTED]", "state": "***REMOVED***", "postal_code": "***REMOVED***", "country": "USA", "latitude": null, "longitude": null, "notes": "" }
   ],
   "custom_fields": {},
   "created_at": "YYYY-MM-DDTHH:MM:SS.000Z",
@@ -129,13 +129,13 @@ Rules:
   "target_type": "person",
   "target_id": 100,
   "relationship_type": "employee",
-  "note": "***REMOVED*** (per county site).",
+  "note": "County Official (per county site).",
   "confidence": 80,
   "verification": "unverified",
   "valid_from": null,
   "valid_to": null,
   "evidence": [
-    { "source": "***REMOVED*** website", "url": "https://example.gov/staff", "date": "2026-12", "note": "Lists ***REMOVED*** as ***REMOVED***.", "contradicts": false }
+    { "source": "Sarasota County website", "url": "https://example.gov/staff", "date": "2026-12", "note": "Lists John Doe as County Official.", "contradicts": false }
   ],
   "created_at": "YYYY-MM-DDTHH:MM:SS.000Z",
   "updated_at": "YYYY-MM-DDTHH:MM:SS.000Z"
