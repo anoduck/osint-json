@@ -1,191 +1,195 @@
-# Prompt: convert earlier research into GHOST import JSON
+# AI chat prompt — export investi***REMOVED***tion data as GHOST import JSON (format 1.6)
 
-Paste the prompt below into an AI chat, followed by the material from your earlier chats (notes, transcripts, lists). The output is a GHOST OSINT CRM export file that can be imported directly under **Settings → Import / Export** — no adapter needed for this path.
-
-Set the two bracketed values at the top before sending: `[PROJECT_ID]` (yours is `2`) and `[PROJECT_NAME]` (e.g. `***REMOVED***`). IDs start high so they cannot collide with records already in the project.
+Paste this whole message into the web chat whose earlier turns hold the material. At the bottom, paste the notes/facts you want exported (or say "export everything we covered above").
 
 ---
 
-```text
-You are converting investi***REMOVED***tive research notes into a JSON file for import into
-GHOST OSINT CRM. Output one JSON object and nothing else — no explanation, no
-markdown other than a single ```json code block.
+You are extracting structured records from an investi***REMOVED***tion chat for **GHOST OSINT CRM** (import format 1.6).
 
-GOAL
-Extract every person, business/or***REMOVED***nisation, and relationship mentioned in the
-material below and represent it in GHOST's export format. This file will be
-imported directly: field names, value lists and relationship directions must
-match the specification exactly.
+Output **one JSON document only** — no markdown fences, no commentary before or after it. It must parse with `json.loads`. If the output would be too long for one message, stop at a clean object boundary and continue in your next message without repeating or dropping records.
 
-TARGET
-project_id: [PROJECT_ID]
-project name: [PROJECT_NAME]
+## Envelope
 
-OUTPUT ENVELOPE (exact top-level shape)
+```json
 {
-  "version": "1.5",
-  "exportDate": "<current UTC time, ISO 8601 with milliseconds and Z>",
+  "version": "1.6",
+  "exportDate": "YYYY-MM-DDTHH:MM:SS.000Z",
   "scope": "project",
   "data": {
-    "projects": [ { "id": [PROJECT_ID], "name": "[PROJECT_NAME]", "description": null,
-                    "status": "active", "allow_cross_linking": false, "icon": null,
-                    "created_at": "<ISO timestamp>" } ],
+    "projects": [{ "id": "PROJECT-SLUG", "name": "Human project name", "description": null, "status": "active", "allow_cross_linking": false, "icon": null, "created_at": "YYYY-MM-DDTHH:MM:SS.000Z" }],
     "people": [],
     "businesses": [],
     "relationships": [],
-    "cryptoWallets": [], "properties": [], "assets": [], "transactions": [],
-    "wirelessNetworks": [], "osintRecords": [], "tools": [], "todos": [],
-    "customFields": [], "modelOptions": [], "travelHistory": []
+    "cases": [],
+    "modelOptions": []
   }
 }
+```
 
-ID RULES
-- People ids start at 100 and increase by 1 (100, 101, ...). Never reuse a number.
-- Business ids start at 100 and increase by 1, independently of people ids.
-- Relationship ids start at 1000 and increase by 1.
-- Every relationship's source_id / target_id must be an id that exists in people
-  or businesses in this same file.
+Leave `cryptoWallets`, `properties`, `assets`, `transactions`, `wirelessNetworks`, `osintRecords`, `tools`, `todos`, `customFields`, `travelHistory` out unless you have data for them.
 
-PERSON RECORD — include every key, null or [] when unknown
+## IDs
+
+- People: integers starting at **100** (100, 101, 102 …).
+- Businesses: integers starting at **100** (a separate sequence).
+- Relationships: integers starting at **1000**.
+- Every `project_id` is the project's `id`. Every `source_id` / `target_id` must be an existing person or business `id`.
+
+## People (`data.people[]`)
+
+Every person MUST have a non-empty `first_name` — use a placeholder such as `"Client"` with an explanatory note if the name is withheld. A nameless record is rejected and its relationships are dropped.
+
+```json
 {
   "id": 100,
-  "first_name": "James",
-  "last_name": "Andrews",
+  "first_name": "Jane",
+  "last_name": "Doe",
   "patronymic": null,
   "aliases": [],
   "date_of_birth": null,
-  "category": null,
-  "status": null,
+  "deceased": false,
+  "date_of_death": null,
+  "category": "Person of Interest",
+  "status": "Being Investi***REMOVED***ted",
   "crm_status": null,
   "case_name": null,
   "profile_picture_url": null,
-  "notes": null,
-  "osint_data": [],
+  "notes": "What is known, with source and confidence wording preserved.",
+  "osint_data": [
+    { "type": "Email", "value": "jane@example.com", "notes": "per filing" }
+  ],
   "attachments": [],
   "connections": [],
-  "locations": [],
+  "locations": [
+    { "type": "primary_residence", "label": "", "address": "12 Main St", "city": "***REMOVED***", "state": "***REMOVED***", "postal_code": "***REMOVED***", "country": "USA", "latitude": null, "longitude": null, "notes": "" }
+  ],
   "custom_fields": {},
-  "created_at": "<ISO timestamp>",
-  "updated_at": "<ISO timestamp>",
-  "project_id": [PROJECT_ID],
+  "created_at": "YYYY-MM-DDTHH:MM:SS.000Z",
+  "updated_at": "YYYY-MM-DDTHH:MM:SS.000Z",
+  "project_id": "PROJECT-SLUG",
   "case_id": null
 }
+```
 
-Field rules:
-- category must be one of: "Person of Interest", "Client", "Witness", "Victim",
-  "Suspect", "Related to Person of Interest", "Other" — or null.
-- status must be one of: "Open", "Being Investi***REMOVED***ted", "Closed", "On Hold" — or null.
-- crm_status: leave null unless the material states a CRM stage.
-- aliases: only actual alternate names / nicknames used to identify the person.
-  Opinions, insults or commentary go in notes, never in aliases.
-- notes: keep the evidential content (what someone said, what is alleged, what is
-  unverified) and say who said it.
-- osint_data items: { "type": ..., "value": ..., "notes": ... } where type is one of
-  "Email", "Phone", "Username", "Website", "IP Address", "Document ID".
-- locations items: { "type": one of "primary_residence", "holiday_home", "work",
-  "favorite_hotel", "yacht_location", "other", "label": "", "address": "",
-  "city": "", "state": "", "postal_code": "", "country": "",
-  "latitude": null, "longitude": null, "notes": "" }.
-- connections: always leave [] — links are stored only in data.relationships.
-- case_id / case_name: only if the material names a case the person belongs to.
+Rules:
+- `date_of_birth`: **a complete date `YYYY-MM-DD` or `null`**. NEVER a bare year or year-month — GHOST skips a person whose birth date is not a full date. If only a year is known, put it in `notes` ("born 1979").
+- `date_of_death`: `YYYY-MM-DD` or `null`. Set `deceased: true` for a deceased person; do NOT use `status: "Closed"` for death (Closed means the investi***REMOVED***tion thread is closed).
+- `status`: `"Being Investi***REMOVED***ted"`, `"Closed"`, or `null`.
+- `category`: `"Person of Interest"`, `"Related to Person of Interest"`, `"Victim"`, `"Client"`, `"Other"`, or `null`.
+- `osint_data[].type`: one of `Email`, `Phone`, `Social Media`, `Website`, `Username`, `IP Address`, `Vehicle`, `Financial`, `Document ID`, `Other` (exact capitalisation).
+- `locations[].type`: `primary_residence`, `holiday_home`, `work`, `favorite_hotel`, `yacht_location`, `other`.
+- `connections`: always `[]` — links go only in `data.relationships`.
+- `notes`: preserve words like "alleged", "unverified", "stated by user", "per obituary" verbatim. Never promote an alle***REMOVED***tion to a fact.
 
-BUSINESS RECORD — include every key
+## Businesses (`data.businesses[]`)
+
+```json
 {
   "id": 100,
-  "name": "***REMOVED*** Probate Court",
-  "type": null,
-  "industry": null,
-  "address": null, "city": null, "state": null, "country": null,
-  "postal_code": null, "latitude": null, "longitude": null,
+  "name": "Acme Holdings LLC",
+  "type": "Company",
+  "industry": "Real Estate",
+  "address": null, "city": null, "state": null, "country": null, "postal_code": null,
+  "latitude": null, "longitude": null,
   "phone": null, "email": null, "website": null,
   "owner_person_id": null,
+  "owner_business_id": null,
   "registration_number": null,
   "registration_date": null,
   "status": "active",
   "employees": [],
-  "notes": null,
-  "created_at": "<ISO timestamp>",
-  "updated_at": "<ISO timestamp>",
-  "owner_business_id": null,
-  "project_id": [PROJECT_ID],
+  "trade_names": [],
+  "no_owner": false,
+  "notes": "",
+  "created_at": "YYYY-MM-DDTHH:MM:SS.000Z",
+  "updated_at": "YYYY-MM-DDTHH:MM:SS.000Z",
+  "project_id": "PROJECT-SLUG",
   "case_id": null
 }
+```
 
-Field rules:
-- type: "Government", "Sole Proprietorship", "Company" or null, as the material allows.
-- employees items: { "name": "", "role": "", "email": "", "notes": "",
-  "person_id": <that person's id>, "department": "", "is_decision_maker": false }.
-- owner_person_id: the id of a person in this file when the material says who owns it.
+Rules:
+- `type`: `"Company"` or `"Government"`.
+- `status`: `"active"` or `"terminated"`.
+- `trade_names`: array of alternate / DBA names (may be `[]`).
+- `no_owner`: `true` only when there is no identifiable owner (e.g. an authority), else `false`.
+- `owner_person_id` / `owner_business_id`: the id of the owner when known — and ALSO add the matching `owner` relationship below (links are taken only from `data.relationships`).
 
-RELATIONSHIP RECORD
+## Relationships (`data.relationships[]`)
+
+**One row per link — do not mirror** (do not add the reverse row). A link is stored once and shows on both sides.
+
+```json
 {
   "id": 1000,
-  "project_id": [PROJECT_ID],
-  "case_id": null,
-  "source_type": "person",
+  "project_id": "PROJECT-SLUG",
+  "case_name": null,
+  "source_type": "business",
   "source_id": 100,
   "target_type": "person",
-  "target_id": 101,
-  "relationship_type": "friend",
-  "note": null,
-  "created_at": "<ISO timestamp>",
-  "updated_at": "<ISO timestamp>"
+  "target_id": 100,
+  "relationship_type": "employee",
+  "note": "***REMOVED*** (per county site).",
+  "confidence": 80,
+  "verification": "unverified",
+  "valid_from": null,
+  "valid_to": null,
+  "evidence": [
+    { "source": "***REMOVED*** website", "url": "https://example.gov/staff", "date": "2026-12", "note": "Lists ***REMOVED*** as ***REMOVED***.", "contradicts": false }
+  ],
+  "created_at": "YYYY-MM-DDTHH:MM:SS.000Z",
+  "updated_at": "YYYY-MM-DDTHH:MM:SS.000Z"
 }
-
-source_type / target_type: "person" or "business".
-relationship_type must be exactly one of:
-  family, friend, enemy, associate, employer, employee, board_member,
-  suspect, witness, victim, other
-
-DIRECTION AND MIRRORING — follow exactly
-- family, friend, enemy, associate are undirected. Emit TWO rows for one link:
-  A→B and B→A, same relationship_type, same note, consecutive relationship ids.
-- employer / employee between two PEOPLE: emit two rows for one employment link:
-  { source: employer, target: employee, type: "employer" } and
-  { source: employee, target: employer, type: "employee" }.
-- employee between a BUSINESS and a PERSON: one row only, source = business,
-  target = person, type = "employee".
-- board_member, suspect, witness, victim, other: one row only, in the direction
-  the material states.
-- If the material gives only a vague link ("connected", "knows each other"), use
-  "associate" (mirrored). If it names a nature, pick the closest exact type.
-- Put the qualifier in note, briefly: e.g. "Ex-Wife", "Daughter",
-  "Former Employer", "Sole director". For an employment link, the note may repeat
-  the role. For "other" rows the note MUST hold the meaning, because that is the
-  only place GHOST displays it.
-
-FACTUAL DISCIPLINE
-- Use only what the supplied material states. Do not invent dates, addresses,
-  employers, phone numbers or relationship types.
-- Quote-in-note disputed or single-source claims, e.g. "Alleged by <name>;
-  unverified."
-- If two names plausibly refer to the same person (e.g. "Jake Weldon" and
-  "***REMOVED***"), create one person and put the variant in aliases.
-- If a person is mentioned but nothing else is known, still create the record with
-  the name and any note.
-- Keep ne***REMOVED***tive commentary out of structured fields; notes is the only place for it.
-- Dates: ISO 8601 (YYYY-MM-DD, or YYYY if only the year is known).
-- Output valid JSON: double quotes, no trailing commas, no comments.
-
-MATERIAL TO CONVERT:
-<<< paste the earlier research here >>>
 ```
+
+`source_type` / `target_type`: `"person"` or `"business"`.
+
+`relationship_type` — use the most specific type that fits:
+- Family: `parent`, `child`, `spouse`, `sibling`, `partner`, `guardian`, `ward`, or general `family` (cousin, in-law, "relative").
+- Social: `friend`, `enemy`, `associate`.
+- Professional: `employer`, `employee`, `board_member`.
+- Ownership: `owner`.
+- Process/alle***REMOVED***tion: `suspect`, `witness`, `victim`.
+- Anything else: `other`.
+
+**Direction — the rule: `relationship_type` says what the TARGET is to the SOURCE.**
+- `parent` from A to B = **B is A's parent**. `child` from A to B = **B is A's child**. Write one, not both.
+- `employer` from A to B = B is A's employer. `employee` from A to B = B is A's employee. For a business employing a person: **business → person** (`source` = business, `target` = person), type `employee` or `board_member` for decision makers. Do NOT also add the person's side.
+- `guardian` from A to B = B is A's guardian; `ward` from A to B = B is A's ward.
+- `owner`: a person owning a business is written **business → person** (target person is the owner). **Exception:** when a business owns another business, the row goes **owner → owned** (`source` = owner business, `target` = the business owned).
+- `spouse`, `sibling`, `partner`, `friend`, `enemy`, `associate`, `family`: order does not matter — one row, any direction.
+- `suspect`, `witness`, `victim`: the target is the suspect / witness / victim with respect to the source.
+- `note`: role, dates, source and confidence wording that doesn't fit the structured fields ("Former Employer", "Ex-Wife (divorce 2011)", "stated by user; unverified").
+
+**Evidence on the link (format 1.6):**
+- `confidence`: whole number 0–100 — 0–20 speculation; 21–50 plausible/unverified; 51–80 probable, one credible source; 81–100 primary document or ≥2 independent sources. Use `null` if you can't judge.
+- `verification`: one of `unverified`, `confirmed`, `disputed`, `refuted`. Default `unverified`; `confirmed` only with strong corroboration; `disputed` if sources disagree; `refuted` if evidence contradicts the link.
+- `valid_from` / `valid_to`: when the link held — partial dates allowed (`"1998"`, `"1998-06"`, `"1998-06-15"`). E.g. employment tenure, marriage years.
+- `evidence`: list, one entry per independent source:
+  - `source` (required): the publication, register or person, ≤500 chars;
+  - `url` (optional);
+  - `date`: when the source says so (partial date OK);
+  - `note`: what it says, e.g. the quote, ≤5000 chars;
+  - `contradicts`: `true` when the entry speaks **a***REMOVED***inst** the link, else `false`.
+- Where the chat only says "alleged by client; unverified", set `verification: "unverified"`, a low `confidence`, and say in `note` who alleges it — don't invent evidence.
+
+## Cases (`data.cases[]`)
+
+Only if the material names an investi***REMOVED***tion or case, e.g.:
+```json
+{ "id": 1, "project_id": "PROJECT-SLUG", "case_name": "Name", "status": "active", "description": null }
+```
+Reference it on records with `case_name` (and `case_id` on people/businesses).
+
+## Discipline
+
+- Do not invent dates, numbers, names, roles, relationship types or evidence. If the source does not state it, leave the field `null` / omit it and say so in `notes`.
+- Keep qualifiers ("alleged", "unverified", "believed", "per obituary") verbatim in `notes` and in relationship notes.
+- Never put commentary in `aliases` — aliases are names only.
+- If a fact fits only loosely into a type, choose `other`/`associate` and explain in `note`.
 
 ---
 
-## After the AI answers
+## Optional — format 1.7 (`onlineAccounts`)
 
-1. Copy the JSON into a file, e.g. `ghost-import.json`, and check it parses:
-
-   ```sh
-   python3 -m json.tool ghost-import.json > /dev/null && echo ok
-   ```
-
-2. Spot-check: every `source_id` / `target_id` exists, mirrored pairs share a note, `connections` arrays are empty.
-3. In GHOST: **Settings → Import / Export → Import**, choose the file.
-4. To move the same data into the portable bundle format afterwards:
-
-   ```sh
-   ghost.py ingest data/ghost-import.json --template exports/project-2.json -o imports/from-chat.json
-   ```
-
+GHOST 3.8+ accepts a top-level `data.onlineAccounts` list (set `"version": "1.7"`). Use it when the chat clearly describes social-media accounts: `platform`, `url`, `username`, `platform_user_id`, `person_id` / `business_id` (owner), `display_name`, `status` (`active`/`private`/`suspended`/`deleted`/`unknown`), `created_on`, `first_seen`, `last_seen`, `last_checked` (full or partial dates), `confidence`, `verification`, `evidence`, `previous_usernames` ([{ "username", "until" }]), `linked_email`, `linked_phone`, `notes`. Otherwise leave it out and keep usernames in `osint_data` as `Social Media`.

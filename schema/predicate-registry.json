@@ -1,6 +1,6 @@
 {
-  "registry_version": "1.2",
-  "description": "Single source of truth for relation vocabulary and for every external tool mapping. Adapters must load this file and derive their maps from it; they must not carry their own copies of these tables. A change to a predicate, an inverse, or a GHOST connection type is made here once and takes effect everywhere.",
+  "registry_version": "1.3",
+  "description": "Single source of truth for relation vocabulary and for every external tool mapping. Adapters must load this file and derive their maps from it; they must not carry their own copies of these tables. A change to a predicate, an inverse, or an adapter's vocabulary value is made here once and takes effect everywhere.",
 
   "conventions": {
     "types": "Entity type values from the bundle schema (person, org, location, asset, property, wallet, wireless_network, identifier, document, event, other). The value 'any' means any entity type.",
@@ -10,7 +10,8 @@
     "confidence_cap": "Ceiling on confidence when every supporting evidence item is an associative kind. Documentary evidence lifts the cap.",
     "associative_evidence_kinds": ["shared_identifier", "co_location", "inference", "other"],
     "default_associative_confidence_cap": 60,
-    "unknown_predicate_handling": "Keep the record, set predicate to 'related_to', move the original term to role, flag verification 'unverified' and cap confidence at 40. Never silently invent a closer predicate."
+    "unknown_predicate_handling": "Keep the record, set predicate to 'related_to', move the original term to role, flag verification 'unverified' and cap confidence at 40. Never silently invent a closer predicate.",
+    "adapter_isolation": "Tool-specific values, names and behavioural notes belong only under adapters.<tool>. Predicates, definitions and conventions describe the vocabulary itself and must not depend on any tool."
   },
 
   "predicates": {
@@ -551,8 +552,10 @@
 
   "adapters": {
     "ghost": {
-      "note": "GHOST's vocabulary is read from these tables at run time, never copied into code. When GHOST adds, renames or retires an option value, edit only this block. The adapter additionally cross-checks the live option values a***REMOVED***inst the export's own modelOptions and reports any drift.",
-      "export_version": "1.5",
+      "note": "GHOST connection mapping. A GHOST connection reads as 'the target is <relationship_type> to the source'; where GHOST's word is the inverse of a bundle predicate, the inverse predicate name is listed and reading swaps the ends. 'export': true marks the connection type preferred when writing.",
+      "verified_a***REMOVED***inst": "GHOST 3.8.1, import formats 1.5-1.7",
+      "export_version": "1.6",
+      "accepted_versions": ["1.5", "1.6", "1.7"],
 
       "entity_tables": {
         "person": { "table": "people", "ghost_type": "person" },
@@ -561,46 +564,45 @@
       },
 
       "connection_types": {
-        "family":       { "predicate": "relative_of",  "review": false },
-        "parent":       { "predicate": "parent_of",    "review": false },
-        "child":        { "predicate": "child_of",     "review": false },
-        "spouse":       { "predicate": "spouse_of",    "review": false },
-        "sibling":      { "predicate": "sibling_of",   "review": false },
-        "friend":       { "predicate": "friend_of",    "review": false },
-        "enemy":        { "predicate": "enemy_of",     "review": false },
-        "associate":    { "predicate": "associate_of", "review": false },
-        "employer":     { "predicate": "employs",      "review": false },
-        "employee":     { "predicate": "employed_by",  "review": false },
-        "board_member": { "predicate": "director_of",  "review": false },
-        "owner":        { "predicate": "owner_of",     "review": false, "implicit": true },
+        "family":       { "predicate": "relative_of" },
+        "parent":       { "predicate": "child_of" },
+        "child":        { "predicate": "parent_of" },
+        "spouse":       { "predicate": "spouse_of" },
+        "sibling":      { "predicate": "sibling_of" },
+        "partner":      { "predicate": "partner_of" },
+        "guardian":     { "predicate": "ward_of" },
+        "ward":         { "predicate": "guardian_of" },
+        "friend":       { "predicate": "friend_of" },
+        "associate":    { "predicate": "associate_of" },
+        "enemy":        { "predicate": "enemy_of" },
+        "employer":     { "predicate": "employed_by" },
+        "employee":     { "predicate": "employs", "export": true },
+        "board_member": { "predicate": "has_director", "export": true },
+        "owner":        { "predicate": "owner_of", "export": true, "implicit": true },
         "suspect":      { "predicate": "associate_of", "review": true },
         "witness":      { "predicate": "associate_of", "review": true },
         "victim":       { "predicate": "associate_of", "review": true },
-        "other":        { "predicate": "related_to",   "review": true }
+        "other":        { "predicate": "related_to", "review": true }
       },
 
       "direction_fixes": [
-        {
-          "ghost_type": "employee",
-          "when_source_type": "business",
-          "reverse": true,
-          "on_export": { "source_type": "business", "target_type": "person" },
-          "note": "GHOST writes business->person for employee; the bundle reads employed_by(person, business). On export the employee row is written from the business to the person."
-        },
-        {
-          "ghost_type": "board_member",
-          "when_source_type": "business",
-          "reverse": true,
-          "on_export": { "source_type": "business", "target_type": "person" },
-          "note": "Board members / decision makers: the row runs business->person, same as employee."
-        },
         {
           "ghost_type": "owner",
           "when_source_type": "business",
           "when_target_type": "person",
           "reverse": true,
           "on_export": { "source_type": "business", "target_type": "person" },
-          "note": "GHOST's owner row runs business->person when a person owns the business (the bundle reads owner_of(person, business)); a business-owned business runs owner->owned and is not reversed."
+          "note": "An owner link from a business to a person means the person owns the business; the bundle reads owner_of(person, business). Business -> business owner links run owner -> owned and are not reversed."
+        },
+        {
+          "ghost_type": "employee",
+          "on_export": { "source_type": "business", "target_type": "person" },
+          "note": "On export an employed_by(person, org) relation is written business -> person as 'employee'. Reading needs no fix: the connection type maps to the inverse predicate and is swapped."
+        },
+        {
+          "ghost_type": "board_member",
+          "on_export": { "source_type": "business", "target_type": "person" },
+          "note": "On export a director_of(person, org) relation is written business -> person as 'board_member'. Reading swaps through the inverse predicate name."
         }
       ],
 
@@ -630,6 +632,18 @@
           "review": false
         },
         {
+          "when_ghost_types": ["family"],
+          "contains": ["partner", "fianc"],
+          "predicate": "partner_of",
+          "review": false
+        },
+        {
+          "when_ghost_types": ["family"],
+          "contains": ["guardian"],
+          "predicate": "guardian_of",
+          "review": false
+        },
+        {
           "when_ghost_types": ["other"],
           "contains": ["employer", "employed"],
           "predicate": "employed_by",
@@ -643,16 +657,16 @@
         "email": "email",
         "phone": "phone",
         "username": "username",
-        "social media": "username",
         "website": "url",
         "url": "url",
         "ip address": "ip",
         "ip": "ip",
         "domain": "domain",
-        "vehicle": "other",
-        "financial": "other",
         "document id": "document_id",
         "wallet": "wallet",
+        "social media": "username",
+        "vehicle": "other",
+        "financial": "other",
         "other": "other"
       },
 
@@ -684,8 +698,19 @@
         "review_tag": "review:predicate"
       },
 
+      "link_fields": {
+        "note": "Link fields: 'confidence' is 0-100; 'verification' is one of the four words below; valid_from/valid_to and evidence dates may be partial (YYYY, YYYY-MM, YYYY-MM-DD). An evidence entry carries source (required), url, date, note and contradicts (true when it speaks a***REMOVED***inst the link).",
+        "verification_to_bundle": {
+          "unverified": "unverified",
+          "confirmed": "corroborated",
+          "disputed": "disputed",
+          "refuted": "refuted"
+        },
+        "evidence_kind_default": "other"
+      },
+
       "mirroring": {
-        "note": "GHOST stores undirected connections as two rows (the second is copied when the link is made; each then stands alone, note included). One row is enough for a converter: GHOST shows it on both people. The adapter collapses pairs on import and writes a single row on export.",
+        "note": "A link is written once and shows on both ends; two-way links are two independent rows. The adapter writes one row and collapses duplicate rows on read.",
         "dedupe_key": "unordered endpoints + ghost connection type",
         "emit_reverse_row_for_symmetric": false
       }
