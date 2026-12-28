@@ -275,8 +275,8 @@ export GHOST_URL='http://localhost:3001'
 GHOST_URL=http://localhost:3001
 GHOST_TOKEN=ghost_...
 OLD_PROJ=2
-OLD_PROJ_NAME=***REMOVED***
-NEW_PROJ_NAME=***REMOVED*** v2
+OLD_PROJ_NAME=project_2
+NEW_PROJ_NAME=project_3
 NEW_PROJ_ID=
 ```
 
