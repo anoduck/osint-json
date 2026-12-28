@@ -8,12 +8,12 @@
 
 > Stating the obvious, the need for a uniform and standardized OSINT recon json schema.
 
-A portable, hand-editable data format for people-focused investi***REMOVED***tions, plus a toolkit (`ghost.py`) for moving data to
+A portable, hand-editable data format for people-focused investigations, plus a toolkit (`ghost.py`) for moving data to
 and from [GHOST OSINT CRM](https://github.com/elm1nst3r/GHOST-osint-crm) — by file or by API — and for repairing a
 project that has drifted.
 
 The format is built around one idea: **the relationship is the record**. Entities hold what is true of a person or
-or***REMOVED***nisation in itself; everything that is true of a specific pairing — role, tenure, basis, strength — is a first-class
+organisation in itself; everything that is true of a specific pairing — role, tenure, basis, strength — is a first-class
 relation record that answers *who, what, how, why, and how strongly*.
 
 ---
@@ -21,20 +21,19 @@ relation record that answers *who, what, how, why, and how strongly*.
 ## Goals
 
 - **Relationships first.** Every link carries its own evidence, rationale, confidence, verification status and corroboration count. Nothing is implicit in a free-text note.
-- **Portable.** One bundle file can move between investi***REMOVED***tive tools. Stable, namespace-prefixed IDs (`person:2-19`, `org:2-1`) make re-import an update rather than a duplicate.
+- **Portable.** One bundle file can move between investigative tools. Stable, namespace-prefixed IDs (`person:2-19`, `org:2-1`) make re-import an update rather than a duplicate.
 - **Hand-editable.** Flat keys, snake_case, optional fields — a record can be fixed in a text editor without reading a manual.
 - **Single source of truth.** The predicate registry defines the controlled vocabulary *and* every external-tool mapping. When GHOST adds, renames or retires a value, you edit one JSON file; the adapter picks it up with no code change.
-- **Adaptable by design.** GHOST is under active development. The adapter detects vocabulary drift a***REMOVED***inst the live export and warns loudly rather than silently mis-mapping.
+- **Adaptable by design.** GHOST is under active development. The adapter detects vocabulary drift against the live export and warns loudly rather than silently mis-mapping.
 - **One tool.** One script (`ghost.py`) with subcommands, not a stable of near-duplicate scripts.
 
 ## Repository layout
 
 | Path | Purpose |
 | --- | --- |
-| `schema/investi***REMOVED***tion-bundle-schema.json` | JSON Schema (draft 2020-12) for a bundle: entity records, relation records, identifier, address, evidence. Schema version **1.2**. |
+| `schema/investigation-bundle-schema.json` | JSON Schema (draft 2020-12) for a bundle: entity records, relation records, identifier, address, evidence. Schema version **1.2**. |
 | `schema/predicate-registry.json` | Controlled predicate vocabulary + `adapters.ghost` mappings. The sole authority for any third-party value. |
 | `ghost.py` | The toolkit: registry-driven converter (GHOST export ⇄ bundle), importer, recovery/clean, checks, and the API client. Stdlib only, Python 3.9+. |
-| `ghost-recovery.json` | Hand-written recovery list for the `[REDACTED]` project rebuild (see [Recovery lists](#recovery-lists)). |
 | `justfile` | Task runner recipes for the rebuild sequence (`fetch`, `check`, `clean`, `new-project`, `push`, `drop`). |
 | `.env` | Local settings and the API token (not committed — `chmod 600`, list in `.gitignore`). |
 | `data/` | Raw data: AI-chat output and other tools' exports. |
@@ -115,7 +114,7 @@ Types align with GHOST's sections.
 }
 ```
 
-- **`deceased` / `date_of_death`** (person) — `deceased` is a boolean (default `false`); `date_of_death` is a date string, possibly partial, or null. These are separate from GHOST's investi***REMOVED***tion `status`: "Closed" means the *thread* is closed, not that the person is dead.
+- **`deceased` / `date_of_death`** (person) — `deceased` is a boolean (default `false`); `date_of_death` is a date string, possibly partial, or null. These are separate from GHOST's investigation `status`: "Closed" means the *thread* is closed, not that the person is dead.
 - **`trade_names` / `no_owner`** (org) — `trade_names` is an array of trading names / DBAs beyond the registered name; `no_owner` is true when there is no identifiable owner (ownership itself is a relation, not a flag).
 - **`date_of_death` matches GHOST's person key** of the same name (camelCased to `dateOfDeath` in the create/update API).
 
@@ -160,7 +159,7 @@ How each question is answered:
 | **What** | `predicate` (controlled term) + `role` (qualifier for this instance) |
 | **How** | `evidence[]` — one object per independent source, each with kind, source, URL, collection date and excerpt |
 | **Why** | `rationale` (why the evidence yields this link) + `context` (case or hypothesis) |
-| **How strongly** | `confidence` (0–100 a***REMOVED***inst a published rubric), `verification` (`unverified` / `corroborated` / `disputed` / `refuted`), `corroboration` (count of independent sources) |
+| **How strongly** | `confidence` (0–100 against a published rubric), `verification` (`unverified` / `corroborated` / `disputed` / `refuted`), `corroboration` (count of independent sources) |
 
 Direction is stored once. `director_of` has `inverse: has_director`; symmetric predicates (`spouse_of`, `associate_of`, `same_as`) declare `symmetric: true` and mirror themselves.
 
@@ -189,7 +188,7 @@ The schema and registry live in `schema/`. To point at them explicitly:
 
 ```sh
 mkdir -p schema
-cp investi***REMOVED***tion-bundle-schema.json schema/
+cp investigation-bundle-schema.json schema/
 cp predicate-registry.json         schema/
 ```
 
@@ -213,11 +212,11 @@ One script, two halves: file operations that work offline, and API operations th
 
 | Command | What it does |
 | --- | --- |
-| `to-bundle <export>` | GHOST export → investi***REMOVED***tion bundle (registry-driven). Accepts `--project N` to pick one project out of a multi-project export. |
+| `to-bundle <export>` | GHOST export → investigation bundle (registry-driven). Accepts `--project N` to pick one project out of a multi-project export. |
 | `to-ghost <bundle>` | Bundle → GHOST import file (new records only). `--template` supplies the envelope (project, `modelOptions`, cases); `--project` overrides the project id. Accepts bundle 1.0/1.1 and upgrades to 1.2. |
 | `ingest <ghost-format file>` | A GHOST-shaped file from another tool (e.g. AI-chat output) → GHOST import file. Renumbers ids, rewrites references, skips nameless people with a warning, drops dangling relationships, reuses a template case by name instead of duplicating. `--template`, `--project`, `-o`. |
 | `clean <export> --recovery <list>` | Applies a recovery list to an export and writes a complete import file for a **new, empty project**: merges, deletes, sets, adds, relates, then renumbers every id from 1. `-o`. |
-| `check <export> [--prev <older export>]` | Reports duplicate people/businesses by name, dangling references, unused cases, case_name mismatches, `deceased`/`date_of_death` inconsistencies, duplicate relationships, mirror pairs sharing one note, isolated people, and a removed/added id diff a***REMOVED***inst an earlier export. |
+| `check <export> [--prev <older export>]` | Reports duplicate people/businesses by name, dangling references, unused cases, case_name mismatches, `deceased`/`date_of_death` inconsistencies, duplicate relationships, mirror pairs sharing one note, isolated people, and a removed/added id diff against an earlier export. |
 
 ### API subcommands
 
@@ -285,7 +284,7 @@ NEW_PROJ_ID=
 | 1 | `just fetch` then `just check` | `fetch` from the API into `exports/project-2-<date>.json`, then the duplicate/dangling/case checks |
 | 2 | `just clean` | runs step 1 first, applies `ghost-recovery.json` to `imports/rebuilt.json`, and checks the result |
 | 3 | `just new-project` | creates the new project (override with `NAME=…`), parses the id out of the response with `jq` and writes `NEW_PROJ_ID` into `.env` |
-| 4 | `just push` | imports `imports/rebuilt.json` into `NEW_PROJ_ID` with `--strict`, then `check --api` a***REMOVED***inst the live project |
+| 4 | `just push` | imports `imports/rebuilt.json` into `NEW_PROJ_ID` with `--strict`, then `check --api` against the live project |
 | 5 | `just drop confirm="<project 2 name>"` | deletes the old project; refuses to run without the echoed name |
 
 `just rebuild` chains fetch → clean → new-project → push/verify in one go. `just prune-dry` / `just prune` are the in-place alternative (dry-run needs no token). `just tunnel` opens an SSH tunnel to a remote GHOST (set `SSH_HOST` in `.env`).
@@ -313,7 +312,7 @@ What the conversion does:
 - **Businesses → `org` entities**, with embedded `employees[]` metadata folded into the corresponding employment relation's `role`; `trade_names` and `no_owner` are carried when set.
 - **Relationships → relation records.** GHOST's undirected links are stored as two mirrored rows; the adapter collapses each pair, keeps the mirror's id in `ghost:mirror_rel_id`, and normalises direction (`employee` from a business is reversed into `employed_by(person, org)`; `employer` becomes `employed_by`).
 - **Free-text narrowing.** GHOST's single `family` type is narrowed from the note: "Ex-Wife" → `spouse_of`, "Daughter" → `parent_of`, "Former Employer" on an `other` row → `employed_by`. Anything that cannot be narrowed becomes `relative_of`/`related_to` and is tagged `review:predicate`.
-- **Vocabulary drift check.** The adapter compares the registry's connection types a***REMOVED***inst the live `connection_type` values in the export's own `modelOptions` and prints a warning for anything added, renamed or retired on either side. Warnings go to stderr; the bundle is still written.
+- **Vocabulary drift check.** The adapter compares the registry's connection types against the live `connection_type` values in the export's own `modelOptions` and prints a warning for anything added, renamed or retired on either side. Warnings go to stderr; the bundle is still written.
 
 ### 3. Bundle → GHOST
 
@@ -346,7 +345,7 @@ Learned the hard way on project 2, and now documented:
 ## Changelog
 
 ### 1.2 — 2026-12-25
-- **Schema `1.2`**: renamed `death_date` → `date_of_death` on person entities to match GHOST; added `deceased` (person), `trade_names` and `no_owner` (org); split the single entity definition into `$defs/entityBase` plus a `oneOf` by `type` so those four fields are forbidden on the wrong type; `$id` → `investi***REMOVED***tion-bundle-1.2.json`; `schema_version` const → `"1.2"`.
+- **Schema `1.2`**: renamed `death_date` → `date_of_death` on person entities to match GHOST; added `deceased` (person), `trade_names` and `no_owner` (org); split the single entity definition into `$defs/entityBase` plus a `oneOf` by `type` so those four fields are forbidden on the wrong type; `$id` → `investigation-bundle-1.2.json`; `schema_version` const → `"1.2"`.
 - **`ghost.py`**: bundle 1.0/1.1 accepted and upgraded in memory to 1.2 (mapping `death_date` → `date_of_death`); the four fields pass through both directions; `clean` defaults include them; `check` reports `deceased=false` on notes that suggest death and `deceased=true` without a date.
 - **OpenAPI v3.5.1 alignment**: `prune`'s `PersonCreate`/`BusinessCreate` bodies now send `deceased` / `dateOfDeath` and `trade_names` / `no_owner`; business `add` actions are posted to `/api/businesses`; `relate` actions resolve `{"ref": …}` endpoints.
 

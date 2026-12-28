@@ -1,10 +1,10 @@
-# AI chat prompt — export investi***REMOVED***tion data as GHOST import JSON (format 1.6)
+# AI chat prompt — export investigation data as GHOST import JSON (format 1.6)
 
 Paste this whole message into the web chat whose earlier turns hold the material. At the bottom, paste the notes/facts you want exported (or say "export everything we covered above").
 
 ---
 
-You are extracting structured records from an investi***REMOVED***tion chat for **GHOST OSINT CRM** (import format 1.6).
+You are extracting structured records from an investigation chat for **GHOST OSINT CRM** (import format 1.6).
 
 Output **one JSON document only** — no markdown fences, no commentary before or after it. It must parse with `json.loads`. If the output would be too long for one message, stop at a clean object boundary and continue in your next message without repeating or dropping records.
 
@@ -50,7 +50,7 @@ Every person MUST have a non-empty `first_name` — use a placeholder such as `"
   "deceased": false,
   "date_of_death": null,
   "category": "Person of Interest",
-  "status": "Being Investi***REMOVED***ted",
+  "status": "Being Investigated",
   "crm_status": null,
   "case_name": null,
   "profile_picture_url": null,
@@ -61,7 +61,7 @@ Every person MUST have a non-empty `first_name` — use a placeholder such as `"
   "attachments": [],
   "connections": [],
   "locations": [
-    { "type": "primary_residence", "label": "", "address": "12 Main St", "city": "[REDACTED]", "state": "***REMOVED***", "postal_code": "***REMOVED***", "country": "USA", "latitude": null, "longitude": null, "notes": "" }
+    { "type": "primary_residence", "label": "", "address": "123 Sesame St", "city": "New York City", "state": "NY", "postal_code": "12345", "country": "USA", "latitude": null, "longitude": null, "notes": "" }
   ],
   "custom_fields": {},
   "created_at": "YYYY-MM-DDTHH:MM:SS.000Z",
@@ -73,13 +73,13 @@ Every person MUST have a non-empty `first_name` — use a placeholder such as `"
 
 Rules:
 - `date_of_birth`: **a complete date `YYYY-MM-DD` or `null`**. NEVER a bare year or year-month — GHOST skips a person whose birth date is not a full date. If only a year is known, put it in `notes` ("born 1979").
-- `date_of_death`: `YYYY-MM-DD` or `null`. Set `deceased: true` for a deceased person; do NOT use `status: "Closed"` for death (Closed means the investi***REMOVED***tion thread is closed).
-- `status`: `"Being Investi***REMOVED***ted"`, `"Closed"`, or `null`.
+- `date_of_death`: `YYYY-MM-DD` or `null`. Set `deceased: true` for a deceased person; do NOT use `status: "Closed"` for death (Closed means the investigation thread is closed).
+- `status`: `"Being Investigated"`, `"Closed"`, or `null`.
 - `category`: `"Person of Interest"`, `"Related to Person of Interest"`, `"Victim"`, `"Client"`, `"Other"`, or `null`.
 - `osint_data[].type`: one of `Email`, `Phone`, `Social Media`, `Website`, `Username`, `IP Address`, `Vehicle`, `Financial`, `Document ID`, `Other` (exact capitalisation).
 - `locations[].type`: `primary_residence`, `holiday_home`, `work`, `favorite_hotel`, `yacht_location`, `other`.
 - `connections`: always `[]` — links go only in `data.relationships`.
-- `notes`: preserve words like "alleged", "unverified", "stated by user", "per obituary" verbatim. Never promote an alle***REMOVED***tion to a fact.
+- `notes`: preserve words like "alleged", "unverified", "stated by user", "per obituary" verbatim. Never promote an allegation to a fact.
 
 ## Businesses (`data.businesses[]`)
 
@@ -149,7 +149,7 @@ Rules:
 - Social: `friend`, `enemy`, `associate`.
 - Professional: `employer`, `employee`, `board_member`.
 - Ownership: `owner`.
-- Process/alle***REMOVED***tion: `suspect`, `witness`, `victim`.
+- Process/allegation: `suspect`, `witness`, `victim`.
 - Anything else: `other`.
 
 **Direction — the rule: `relationship_type` says what the TARGET is to the SOURCE.**
@@ -170,12 +170,12 @@ Rules:
   - `url` (optional);
   - `date`: when the source says so (partial date OK);
   - `note`: what it says, e.g. the quote, ≤5000 chars;
-  - `contradicts`: `true` when the entry speaks **a***REMOVED***inst** the link, else `false`.
+  - `contradicts`: `true` when the entry speaks **against** the link, else `false`.
 - Where the chat only says "alleged by client; unverified", set `verification: "unverified"`, a low `confidence`, and say in `note` who alleges it — don't invent evidence.
 
 ## Cases (`data.cases[]`)
 
-Only if the material names an investi***REMOVED***tion or case, e.g.:
+Only if the material names an investigation or case, e.g.:
 ```json
 { "id": 1, "project_id": "PROJECT-SLUG", "case_name": "Name", "status": "active", "description": null }
 ```

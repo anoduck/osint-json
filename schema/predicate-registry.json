@@ -18,7 +18,7 @@
 
     "same_as": {
       "label": "Same as",
-      "definition": "Two records denote the same real-world entity. Used for cross-source identity resolution and for merging duplicate person or or***REMOVED***nisation records.",
+      "definition": "Two records denote the same real-world entity. Used for cross-source identity resolution and for merging duplicate person or organisation records.",
       "group": "identity",
       "from": ["person", "org", "identifier"],
       "to": ["person", "org", "identifier"],
@@ -31,7 +31,7 @@
 
     "holds_identifier": {
       "label": "Holds identifier",
-      "definition": "A person or or***REMOVED***nisation owns, uses or was issued an identifier (email, phone, username, document number, domain, wallet).",
+      "definition": "A person or organisation owns, uses or was issued an identifier (email, phone, username, document number, domain, wallet).",
       "group": "identity",
       "from": ["person", "org"],
       "to": ["identifier"],
@@ -44,7 +44,7 @@
 
     "administers": {
       "label": "Administers",
-      "definition": "A person or or***REMOVED***nisation controls the operation of a domain, IP address, online service or wallet.",
+      "definition": "A person or organisation controls the operation of a domain, IP address, online service or wallet.",
       "group": "digital",
       "from": ["person", "org"],
       "to": ["identifier"],
@@ -57,7 +57,7 @@
 
     "registered": {
       "label": "Registered",
-      "definition": "A person or or***REMOVED***nisation is the recorded registrant or applicant for a domain, number or similar identifier.",
+      "definition": "A person or organisation is the recorded registrant or applicant for a domain, number or similar identifier.",
       "group": "digital",
       "from": ["person", "org"],
       "to": ["identifier"],
@@ -70,7 +70,7 @@
 
     "controls": {
       "label": "Controls",
-      "definition": "Exercises effective control over an or***REMOVED***nisation, asset, property or wallet, whether or not formal ownership is recorded. Use only when the control is stronger than or distinct from ownership.",
+      "definition": "Exercises effective control over an organisation, asset, property or wallet, whether or not formal ownership is recorded. Use only when the control is stronger than or distinct from ownership.",
       "group": "identity",
       "from": ["person", "org"],
       "to": ["org", "asset", "property", "wallet", "identifier"],
@@ -109,7 +109,7 @@
 
     "parent_of": {
       "label": "Parent of",
-      "definition": "Biological, adoptive or le***REMOVED***l parent. Role may say 'step-parent' or 'foster parent'; step-relations are not transitive.",
+      "definition": "Biological, adoptive or legal parent. Role may say 'step-parent' or 'foster parent'; step-relations are not transitive.",
       "group": "kinship",
       "from": ["person"],
       "to": ["person"],
@@ -148,7 +148,7 @@
 
     "guardian_of": {
       "label": "Guardian of",
-      "definition": "Le***REMOVED***l guardian or custodian of a person. Role may say 'power of attorney'.",
+      "definition": "Legal guardian or custodian of a person. Role may say 'power of attorney'.",
       "group": "kinship",
       "from": ["person"],
       "to": ["person"],
@@ -187,7 +187,7 @@
 
     "enemy_of": {
       "label": "Enemy of",
-      "definition": "Adversarial relationship: hostility, liti***REMOVED***tion, armed conflict or active rivalry, named or documented.",
+      "definition": "Adversarial relationship: hostility, litigation, armed conflict or active rivalry, named or documented.",
       "group": "social",
       "from": ["person", "org"],
       "to": ["person", "org"],
@@ -226,7 +226,7 @@
 
     "employed_by": {
       "label": "Employed by",
-      "definition": "Holds paid employment with an or***REMOVED***nisation or another person. Role for title; valid_from/valid_to for the tenure.",
+      "definition": "Holds paid employment with an organisation or another person. Role for title; valid_from/valid_to for the tenure.",
       "group": "professional",
       "from": ["person"],
       "to": ["org", "person"],
@@ -239,7 +239,7 @@
 
     "director_of": {
       "label": "Director of",
-      "definition": "Named as a director or board member of an or***REMOVED***nisation in a filing or equivalent record.",
+      "definition": "Named as a director or board member of an organisation in a filing or equivalent record.",
       "group": "professional",
       "from": ["person"],
       "to": ["org"],
@@ -265,7 +265,7 @@
 
     "shareholder_of": {
       "label": "Shareholder of",
-      "definition": "Holds shares or equity in an or***REMOVED***nisation. Percentage, class and date go in role; the filing in evidence.",
+      "definition": "Holds shares or equity in an organisation. Percentage, class and date go in role; the filing in evidence.",
       "group": "professional",
       "from": ["person", "org"],
       "to": ["org"],
@@ -278,7 +278,7 @@
 
     "founder_of": {
       "label": "Founder of",
-      "definition": "Established, incorporated or originally formed an or***REMOVED***nisation.",
+      "definition": "Established, incorporated or originally formed an organisation.",
       "group": "professional",
       "from": ["person", "org"],
       "to": ["org"],
@@ -291,7 +291,7 @@
 
     "contractor_for": {
       "label": "Contractor for",
-      "definition": "Provides contracted services to an or***REMOVED***nisation as a person or as another or***REMOVED***nisation. Not an employment relationship.",
+      "definition": "Provides contracted services to an organisation as a person or as another organisation. Not an employment relationship.",
       "group": "professional",
       "from": ["person", "org"],
       "to": ["org"],
@@ -304,7 +304,7 @@
 
     "represents": {
       "label": "Represents",
-      "definition": "Acts for another person or or***REMOVED***nisation: lawyer, agent, nominee, spokesperson, proxy. Role names the capacity.",
+      "definition": "Acts for another person or organisation: lawyer, agent, nominee, spokesperson, proxy. Role names the capacity.",
       "group": "professional",
       "from": ["person", "org"],
       "to": ["person", "org"],
@@ -317,7 +317,7 @@
 
     "member_of": {
       "label": "Member of",
-      "definition": "Formal membership of an or***REMOVED***nisation, association, party, armed group or platform. Role for grade or branch.",
+      "definition": "Formal membership of an organisation, association, party, armed group or platform. Role for grade or branch.",
       "group": "professional",
       "from": ["person", "org"],
       "to": ["org", "identifier"],
@@ -330,7 +330,7 @@
 
     "colleague_of": {
       "label": "Colleague of",
-      "definition": "Worked for the same or***REMOVED***nisation during overlapping periods. Evidence should show the shared employer; role may name it.",
+      "definition": "Worked for the same organisation during overlapping periods. Evidence should show the shared employer; role may name it.",
       "group": "professional",
       "from": ["person"],
       "to": ["person"],
@@ -343,7 +343,7 @@
 
     "owner_of": {
       "label": "Owner of",
-      "definition": "Holds le***REMOVED***l or recorded ownership of an or***REMOVED***nisation's equity, an asset, a property or a wallet. Role for share class, percentage or title reference.",
+      "definition": "Holds legal or recorded ownership of an organisation's equity, an asset, a property or a wallet. Role for share class, percentage or title reference.",
       "group": "financial",
       "from": ["person", "org"],
       "to": ["org", "asset", "property", "wallet"],
@@ -356,7 +356,7 @@
 
     "beneficiary_of": {
       "label": "Beneficiary of",
-      "definition": "Receives benefit from a trust, foundation, company, policy or estate without necessarily holding le***REMOVED***l title. Role for 'settlor', 'protector', 'beneficial owner'.",
+      "definition": "Receives benefit from a trust, foundation, company, policy or estate without necessarily holding legal title. Role for 'settlor', 'protector', 'beneficial owner'.",
       "group": "financial",
       "from": ["person", "org"],
       "to": ["org", "asset", "property"],
@@ -382,7 +382,7 @@
 
     "funds": {
       "label": "Funds",
-      "definition": "Provides the financing for an or***REMOVED***nisation, asset, event or another person's activity.",
+      "definition": "Provides the financing for an organisation, asset, event or another person's activity.",
       "group": "financial",
       "from": ["person", "org"],
       "to": ["org", "asset", "event", "person"],
@@ -421,7 +421,7 @@
 
     "works_at": {
       "label": "Works at",
-      "definition": "Uses a location as a workplace or place of business. Employment by an or***REMOVED***nisation is 'employed_by'.",
+      "definition": "Uses a location as a workplace or place of business. Employment by an organisation is 'employed_by'.",
       "group": "geographic",
       "from": ["person"],
       "to": ["location"],
@@ -486,7 +486,7 @@
 
     "participated_in": {
       "label": "Participated in",
-      "definition": "Took an or***REMOVED***nised or active part in an event, operation or incident as a person or or***REMOVED***nisation. Role for the capacity.",
+      "definition": "Took an organised or active part in an event, operation or incident as a person or organisation. Role for the capacity.",
       "group": "activity",
       "from": ["person", "org"],
       "to": ["event"],
@@ -553,7 +553,7 @@
   "adapters": {
     "ghost": {
       "note": "GHOST connection mapping. A GHOST connection reads as 'the target is <relationship_type> to the source'; where GHOST's word is the inverse of a bundle predicate, the inverse predicate name is listed and reading swaps the ends. 'export': true marks the connection type preferred when writing.",
-      "verified_a***REMOVED***inst": "GHOST 3.8.1, import formats 1.5-1.7",
+      "verified_against": "GHOST 3.8.1, import formats 1.5-1.7",
       "export_version": "1.6",
       "accepted_versions": ["1.5", "1.6", "1.7"],
 
@@ -699,7 +699,7 @@
       },
 
       "link_fields": {
-        "note": "Link fields: 'confidence' is 0-100; 'verification' is one of the four words below; valid_from/valid_to and evidence dates may be partial (YYYY, YYYY-MM, YYYY-MM-DD). An evidence entry carries source (required), url, date, note and contradicts (true when it speaks a***REMOVED***inst the link).",
+        "note": "Link fields: 'confidence' is 0-100; 'verification' is one of the four words below; valid_from/valid_to and evidence dates may be partial (YYYY, YYYY-MM, YYYY-MM-DD). An evidence entry carries source (required), url, date, note and contradicts (true when it speaks against the link).",
         "verification_to_bundle": {
           "unverified": "unverified",
           "confirmed": "corroborated",

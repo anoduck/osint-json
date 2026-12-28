@@ -6,7 +6,7 @@ Replaces ghost-adapter.py and ghost-merge.py. One script, two halves:
 file operations and API operations.
 
 File subcommands (work offline):
-  to-bundle  GHOST export -> investi***REMOVED***tion bundle (registry-driven)
+  to-bundle  GHOST export -> investigation bundle (registry-driven)
   to-ghost   bundle -> GHOST import file (new records only)
   ingest     GHOST-format file (AI chat output, another export) -> GHOST import file
   clean      GHOST export + recovery list -> complete rebuilt import file
@@ -18,7 +18,7 @@ server from --url or $GHOST_URL, default http://localhost:3001):
   fetch       GET  /api/export?project_id=N            -> writes an export file   (admin)
   new-project POST /api/projects {name}               -> prints the new project id (admin)
   push FILE   POST /api/import?project_id=N           -> imports a clean file     (admin)
-  prune       DELETE records / re-point a recovery list a***REMOVED***inst the live project
+  prune       DELETE records / re-point a recovery list against the live project
   drop-project DELETE /api/projects/{id}?confirm_name=NAME                        (admin)
 
 GHOST's import always APPENDS: it assigns new ids and never updates or deletes.
@@ -72,7 +72,7 @@ Usage:
   ghost.py push      imports/rebuilt.json --project 3 [--strict]
   ghost.py prune     --recovery ghost-recovery.json --project 2 [--execute]
   ghost.py prune     --ids person:28,business:7,relationship:60 --project 2 [--execute]
-  ghost.py drop-project 2 --confirm "[REDACTED]"
+  ghost.py drop-project 2 --confirm "$PROJECT_NAME"
 
 Registry resolution: --registry, $GHOST_REGISTRY, ./predicate-registry.json,
 ./registry.json, <script-dir>, <script-dir>/schema/.
@@ -1451,10 +1451,10 @@ def check_export(export, prev=None):
         print("ISOLATED people (no relationship and no employee link): "
               + ", ".join(f"{p['id']} {_norm_name(p) or '(unnamed)'}" for p in orphans))
 
-    # --- diff a***REMOVED***inst an earlier export
+    # --- diff against an earlier export
     if prev:
         pdata = prev.get("data", {})
-        print(f"diff a***REMOVED***inst earlier export ({len(pdata.get('people', []) or [])} people):")
+        print(f"diff against earlier export ({len(pdata.get('people', []) or [])} people):")
         for table in ("people", "businesses", "relationships", "cases"):
             old = {x.get("id") for x in (pdata.get(table) or [])}
             new = {x.get("id") for x in (data.get(table) or [])}
@@ -2037,7 +2037,7 @@ def main():
             src = json.load(f)
         if "data" not in src or "schema_version" in src:
             raise SystemExit("source is not a GHOST export (expected a top-level 'data' "
-                             "object); for an investi***REMOVED***tion bundle use to-ghost")
+                             "object); for an investigation bundle use to-ghost")
         template = None
         if args.template:
             with open(args.template) as f:
