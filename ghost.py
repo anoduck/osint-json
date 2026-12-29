@@ -105,6 +105,11 @@ TYPE_ENDPOINT = {
     "crypto_wallet": "crypto-wallets",
 }
 
+GHOST_DATE_FIELDS = (
+         ("people", ("date_of_birth", "date_of_death")),
+         ("businesses", ("registration_date",)),
+         ("relationships", ("valid_from", "valid_to")),
+         )
 
 def warn(msg):
     print(f"warning: {msg}", file=sys.stderr)
@@ -113,6 +118,61 @@ def warn(msg):
 def now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
+# ---------------------------------------------------------------------------
+# More date sanitation functions for Ghost.
+# ---------------------------------------------------------------------------
+
+def _hold_partial(rec, field, v, table):
+    """Keep the original text of a partial date somewhere harmless."""
+    if table == "relationships":
+        tag = f"(recorded as {v!r})"
+        note = rec.get("note") or ""
+        if tag not in note:
+            rec["note"] = (note + " " + tag).strip()
+    else:
+        cf = rec.get("custom_fields")
+        if not isinstance(cf, dict):
+            cf = {}
+            rec["custom_fields"] = cf
+        cf[f"{field}_partial"] = v
+
+
+def sanitize_ghost_dates(data):
+    """GHOST stores dates in DATE columns: a partial value ('1992', '2023-03')
+    fails the import with 'invalid input syntax for type date'. Set every date
+    field to a full YYYY-MM-DD or null; keep the original via _hold_partial."""
+    for table, fields in GHOST_DATE_FIELDS:
+        for rec in data.get(table, []) or []:
+            for field in fields:
+                v = rec.get(field)
+                if v in (None, ""):
+                    continue
+                full = valid_full_date(str(v))
+                if full:
+                    rec[field] = full
+                    continue
+                rec[field] = None
+                _hold_partial(rec, field, v, table)
+                warn(f"{table[:-1]} {rec.get('id')}: {field} {v!r} is not a full date; "
+                     f"set null")
+            for ev in rec.get("evidence") or []:
+                if not isinstance(ev, dict):
+                    continue
+                d = ev.get("date")
+                if d in (None, ""):
+                    continue
+                full = valid_full_date(str(d))
+                if full:
+                    ev["date"] = full
+                    continue
+                ev["date"] = None
+                note = ev.get("note") or ""
+                tag = f"(dated {d!r})"
+                if tag not in note:
+                    ev["note"] = (note + " " + tag).strip()
+                warn(f"{table[:-1]} {rec.get('id')}: evidence date {d!r} is not a full date; "
+                     f"set null")
+    return data
 
 # ---------------------------------------------------------------------------
 # date of birth validation (GHOST rejects anything that is not a full date)
@@ -801,6 +861,7 @@ def ghost_from_bundle(bundle, reg, template=None, project_id=None):
         if pred in reg.symmetric and reg.ghost.get("mirroring", {}).get("emit_reverse_row_for_symmetric"):
             add_row(to, frm)
 
+    sanitize_ghost_dates(data)
     return export
 
 
@@ -916,6 +977,7 @@ def ingest(src, template=None, project_id=None):
         q["target_id"] = rmap[tt][rel["target_id"]]
         data["relationships"].append(q)
 
+    sanitize_ghost_dates(data)
     _drop_dangling(data)
     return export
 
@@ -1195,6 +1257,7 @@ def clean(export, recovery, project_id=None):
           f"{len(out['data']['businesses'])} businesses, "
           f"{len(out['data']['relationships'])} relationships, "
           f"{len(out['data']['cases'])} cases", file=sys.stderr)
+    sanitize_ghost_dates(out["data"])
     return out
 
 
@@ -1415,6 +1478,9 @@ def _fail(what, status, body):
         detail = body.get("error", body)
         if "fields" in body:
             detail = f"{detail} {json.dumps(body['fields'])}"
+        for key in ("details", "errors"):
+            if body.get(key):
+                detail = f"{detail} - {key}: {json.dumps(body[key])}"
     raise SystemExit(f"{what}: HTTP {status}: {detail}")
 
 
@@ -1456,6 +1522,13 @@ def cmd_drop_project(args):
     print("project deleted")
 
 
+def _ids_path(project):
+    """Default home for a push id map: backups/push-ids-project-<N>-<UTC>.json."""
+    os.makedirs("backups", exist_ok=True)
+    stamp = datetime.now(timezone.UTC).strftime("%Y%m%dT%H%M%SZ")
+    return os.path.join("backups", f"push-ids-project-{project}-{stamp}.json")
+
+
 def cmd_push(args):
     conf = api_config(args)
     with open(args.file) as f:
@@ -1473,6 +1546,8 @@ def cmd_push(args):
     if status not in (200, 207):
         _fail("import", status, body)
     print(json.dumps(body, indent=2))
+    out = args.output or _ids_path(args.project)
+    emit(body, out)
     if status == 207:
         errs = body.get("errors") if isinstance(body, dict) else None
         if errs:
@@ -1880,6 +1955,8 @@ def main():
     p.add_argument("file")
     p.add_argument("--project", type=int, required=True)
     p.add_argument("--strict", action="store_true", help="roll the whole import back on any error")
+    p.add_argument("-o", "--output", help="write the import response (old->new id map) here; "
+                   "default: backups/push-ids-project-N-<timestamp>.json")
     _api_args(p)
 
     p = sub.add_parser("prune")
