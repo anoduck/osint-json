@@ -1,6 +1,6 @@
 {
-  "registry_version": "1.2",
-  "description": "Single source of truth for relation vocabulary and for every external tool mapping. Adapters must load this file and derive their maps from it; they must not carry their own copies of these tables. A change to a predicate, an inverse, or a GHOST connection type is made here once and takes effect everywhere.",
+  "registry_version": "1.3",
+  "description": "Single source of truth for relation vocabulary and for every external tool mapping. Adapters must load this file and derive their maps from it; they must not carry their own copies of these tables. A change to a predicate, an inverse, or an adapter's vocabulary value is made here once and takes effect everywhere.",
 
   "conventions": {
     "types": "Entity type values from the bundle schema (person, org, location, asset, property, wallet, wireless_network, identifier, document, event, other). The value 'any' means any entity type.",
@@ -10,14 +10,15 @@
     "confidence_cap": "Ceiling on confidence when every supporting evidence item is an associative kind. Documentary evidence lifts the cap.",
     "associative_evidence_kinds": ["shared_identifier", "co_location", "inference", "other"],
     "default_associative_confidence_cap": 60,
-    "unknown_predicate_handling": "Keep the record, set predicate to 'related_to', move the original term to role, flag verification 'unverified' and cap confidence at 40. Never silently invent a closer predicate."
+    "unknown_predicate_handling": "Keep the record, set predicate to 'related_to', move the original term to role, flag verification 'unverified' and cap confidence at 40. Never silently invent a closer predicate.",
+    "adapter_isolation": "Tool-specific values, names and behavioural notes belong only under adapters.<tool>. Predicates, definitions and conventions describe the vocabulary itself and must not depend on any tool."
   },
 
   "predicates": {
 
     "same_as": {
       "label": "Same as",
-      "definition": "Two records denote the same real-world entity. Used for cross-source identity resolution and for merging duplicate person or or***REMOVED***nisation records.",
+      "definition": "Two records denote the same real-world entity. Used for cross-source identity resolution and for merging duplicate person or organisation records.",
       "group": "identity",
       "from": ["person", "org", "identifier"],
       "to": ["person", "org", "identifier"],
@@ -30,7 +31,7 @@
 
     "holds_identifier": {
       "label": "Holds identifier",
-      "definition": "A person or or***REMOVED***nisation owns, uses or was issued an identifier (email, phone, username, document number, domain, wallet).",
+      "definition": "A person or organisation owns, uses or was issued an identifier (email, phone, username, document number, domain, wallet).",
       "group": "identity",
       "from": ["person", "org"],
       "to": ["identifier"],
@@ -43,7 +44,7 @@
 
     "administers": {
       "label": "Administers",
-      "definition": "A person or or***REMOVED***nisation controls the operation of a domain, IP address, online service or wallet.",
+      "definition": "A person or organisation controls the operation of a domain, IP address, online service or wallet.",
       "group": "digital",
       "from": ["person", "org"],
       "to": ["identifier"],
@@ -56,7 +57,7 @@
 
     "registered": {
       "label": "Registered",
-      "definition": "A person or or***REMOVED***nisation is the recorded registrant or applicant for a domain, number or similar identifier.",
+      "definition": "A person or organisation is the recorded registrant or applicant for a domain, number or similar identifier.",
       "group": "digital",
       "from": ["person", "org"],
       "to": ["identifier"],
@@ -69,7 +70,7 @@
 
     "controls": {
       "label": "Controls",
-      "definition": "Exercises effective control over an or***REMOVED***nisation, asset, property or wallet, whether or not formal ownership is recorded. Use only when the control is stronger than or distinct from ownership.",
+      "definition": "Exercises effective control over an organisation, asset, property or wallet, whether or not formal ownership is recorded. Use only when the control is stronger than or distinct from ownership.",
       "group": "identity",
       "from": ["person", "org"],
       "to": ["org", "asset", "property", "wallet", "identifier"],
@@ -108,7 +109,7 @@
 
     "parent_of": {
       "label": "Parent of",
-      "definition": "Biological, adoptive or le***REMOVED***l parent. Role may say 'step-parent' or 'foster parent'; step-relations are not transitive.",
+      "definition": "Biological, adoptive or legal parent. Role may say 'step-parent' or 'foster parent'; step-relations are not transitive.",
       "group": "kinship",
       "from": ["person"],
       "to": ["person"],
@@ -147,7 +148,7 @@
 
     "guardian_of": {
       "label": "Guardian of",
-      "definition": "Le***REMOVED***l guardian or custodian of a person. Role may say 'power of attorney'.",
+      "definition": "Legal guardian or custodian of a person. Role may say 'power of attorney'.",
       "group": "kinship",
       "from": ["person"],
       "to": ["person"],
@@ -186,7 +187,7 @@
 
     "enemy_of": {
       "label": "Enemy of",
-      "definition": "Adversarial relationship: hostility, liti***REMOVED***tion, armed conflict or active rivalry, named or documented.",
+      "definition": "Adversarial relationship: hostility, litigation, armed conflict or active rivalry, named or documented.",
       "group": "social",
       "from": ["person", "org"],
       "to": ["person", "org"],
@@ -225,7 +226,7 @@
 
     "employed_by": {
       "label": "Employed by",
-      "definition": "Holds paid employment with an or***REMOVED***nisation or another person. Role for title; valid_from/valid_to for the tenure.",
+      "definition": "Holds paid employment with an organisation or another person. Role for title; valid_from/valid_to for the tenure.",
       "group": "professional",
       "from": ["person"],
       "to": ["org", "person"],
@@ -238,7 +239,7 @@
 
     "director_of": {
       "label": "Director of",
-      "definition": "Named as a director or board member of an or***REMOVED***nisation in a filing or equivalent record.",
+      "definition": "Named as a director or board member of an organisation in a filing or equivalent record.",
       "group": "professional",
       "from": ["person"],
       "to": ["org"],
@@ -264,7 +265,7 @@
 
     "shareholder_of": {
       "label": "Shareholder of",
-      "definition": "Holds shares or equity in an or***REMOVED***nisation. Percentage, class and date go in role; the filing in evidence.",
+      "definition": "Holds shares or equity in an organisation. Percentage, class and date go in role; the filing in evidence.",
       "group": "professional",
       "from": ["person", "org"],
       "to": ["org"],
@@ -277,7 +278,7 @@
 
     "founder_of": {
       "label": "Founder of",
-      "definition": "Established, incorporated or originally formed an or***REMOVED***nisation.",
+      "definition": "Established, incorporated or originally formed an organisation.",
       "group": "professional",
       "from": ["person", "org"],
       "to": ["org"],
@@ -290,7 +291,7 @@
 
     "contractor_for": {
       "label": "Contractor for",
-      "definition": "Provides contracted services to an or***REMOVED***nisation as a person or as another or***REMOVED***nisation. Not an employment relationship.",
+      "definition": "Provides contracted services to an organisation as a person or as another organisation. Not an employment relationship.",
       "group": "professional",
       "from": ["person", "org"],
       "to": ["org"],
@@ -303,7 +304,7 @@
 
     "represents": {
       "label": "Represents",
-      "definition": "Acts for another person or or***REMOVED***nisation: lawyer, agent, nominee, spokesperson, proxy. Role names the capacity.",
+      "definition": "Acts for another person or organisation: lawyer, agent, nominee, spokesperson, proxy. Role names the capacity.",
       "group": "professional",
       "from": ["person", "org"],
       "to": ["person", "org"],
@@ -316,7 +317,7 @@
 
     "member_of": {
       "label": "Member of",
-      "definition": "Formal membership of an or***REMOVED***nisation, association, party, armed group or platform. Role for grade or branch.",
+      "definition": "Formal membership of an organisation, association, party, armed group or platform. Role for grade or branch.",
       "group": "professional",
       "from": ["person", "org"],
       "to": ["org", "identifier"],
@@ -329,7 +330,7 @@
 
     "colleague_of": {
       "label": "Colleague of",
-      "definition": "Worked for the same or***REMOVED***nisation during overlapping periods. Evidence should show the shared employer; role may name it.",
+      "definition": "Worked for the same organisation during overlapping periods. Evidence should show the shared employer; role may name it.",
       "group": "professional",
       "from": ["person"],
       "to": ["person"],
@@ -342,7 +343,7 @@
 
     "owner_of": {
       "label": "Owner of",
-      "definition": "Holds le***REMOVED***l or recorded ownership of an or***REMOVED***nisation's equity, an asset, a property or a wallet. Role for share class, percentage or title reference.",
+      "definition": "Holds legal or recorded ownership of an organisation's equity, an asset, a property or a wallet. Role for share class, percentage or title reference.",
       "group": "financial",
       "from": ["person", "org"],
       "to": ["org", "asset", "property", "wallet"],
@@ -355,7 +356,7 @@
 
     "beneficiary_of": {
       "label": "Beneficiary of",
-      "definition": "Receives benefit from a trust, foundation, company, policy or estate without necessarily holding le***REMOVED***l title. Role for 'settlor', 'protector', 'beneficial owner'.",
+      "definition": "Receives benefit from a trust, foundation, company, policy or estate without necessarily holding legal title. Role for 'settlor', 'protector', 'beneficial owner'.",
       "group": "financial",
       "from": ["person", "org"],
       "to": ["org", "asset", "property"],
@@ -381,7 +382,7 @@
 
     "funds": {
       "label": "Funds",
-      "definition": "Provides the financing for an or***REMOVED***nisation, asset, event or another person's activity.",
+      "definition": "Provides the financing for an organisation, asset, event or another person's activity.",
       "group": "financial",
       "from": ["person", "org"],
       "to": ["org", "asset", "event", "person"],
@@ -420,7 +421,7 @@
 
     "works_at": {
       "label": "Works at",
-      "definition": "Uses a location as a workplace or place of business. Employment by an or***REMOVED***nisation is 'employed_by'.",
+      "definition": "Uses a location as a workplace or place of business. Employment by an organisation is 'employed_by'.",
       "group": "geographic",
       "from": ["person"],
       "to": ["location"],
@@ -485,7 +486,7 @@
 
     "participated_in": {
       "label": "Participated in",
-      "definition": "Took an or***REMOVED***nised or active part in an event, operation or incident as a person or or***REMOVED***nisation. Role for the capacity.",
+      "definition": "Took an organised or active part in an event, operation or incident as a person or organisation. Role for the capacity.",
       "group": "activity",
       "from": ["person", "org"],
       "to": ["event"],
@@ -551,8 +552,10 @@
 
   "adapters": {
     "ghost": {
-      "note": "GHOST's vocabulary is read from these tables at run time, never copied into code. When GHOST adds, renames or retires an option value, edit only this block. The adapter additionally cross-checks the live option values a***REMOVED***inst the export's own modelOptions and reports any drift.",
-      "export_version": "1.5",
+      "note": "GHOST connection mapping. A GHOST connection reads as 'the target is <relationship_type> to the source'; where GHOST's word is the inverse of a bundle predicate, the inverse predicate name is listed and reading swaps the ends. 'export': true marks the connection type preferred when writing.",
+      "verified_against": "GHOST 3.8.1, import formats 1.5-1.7",
+      "export_version": "1.6",
+      "accepted_versions": ["1.5", "1.6", "1.7"],
 
       "entity_tables": {
         "person": { "table": "people", "ghost_type": "person" },
@@ -561,46 +564,45 @@
       },
 
       "connection_types": {
-        "family":       { "predicate": "relative_of",  "review": false },
-        "parent":       { "predicate": "parent_of",    "review": false },
-        "child":        { "predicate": "child_of",     "review": false },
-        "spouse":       { "predicate": "spouse_of",    "review": false },
-        "sibling":      { "predicate": "sibling_of",   "review": false },
-        "friend":       { "predicate": "friend_of",    "review": false },
-        "enemy":        { "predicate": "enemy_of",     "review": false },
-        "associate":    { "predicate": "associate_of", "review": false },
-        "employer":     { "predicate": "employs",      "review": false },
-        "employee":     { "predicate": "employed_by",  "review": false },
-        "board_member": { "predicate": "director_of",  "review": false },
-        "owner":        { "predicate": "owner_of",     "review": false, "implicit": true },
+        "family":       { "predicate": "relative_of" },
+        "parent":       { "predicate": "child_of" },
+        "child":        { "predicate": "parent_of" },
+        "spouse":       { "predicate": "spouse_of" },
+        "sibling":      { "predicate": "sibling_of" },
+        "partner":      { "predicate": "partner_of" },
+        "guardian":     { "predicate": "ward_of" },
+        "ward":         { "predicate": "guardian_of" },
+        "friend":       { "predicate": "friend_of" },
+        "associate":    { "predicate": "associate_of" },
+        "enemy":        { "predicate": "enemy_of" },
+        "employer":     { "predicate": "employed_by" },
+        "employee":     { "predicate": "employs", "export": true },
+        "board_member": { "predicate": "has_director", "export": true },
+        "owner":        { "predicate": "owner_of", "export": true, "implicit": true },
         "suspect":      { "predicate": "associate_of", "review": true },
         "witness":      { "predicate": "associate_of", "review": true },
         "victim":       { "predicate": "associate_of", "review": true },
-        "other":        { "predicate": "related_to",   "review": true }
+        "other":        { "predicate": "related_to", "review": true }
       },
 
       "direction_fixes": [
-        {
-          "ghost_type": "employee",
-          "when_source_type": "business",
-          "reverse": true,
-          "on_export": { "source_type": "business", "target_type": "person" },
-          "note": "GHOST writes business->person for employee; the bundle reads employed_by(person, business). On export the employee row is written from the business to the person."
-        },
-        {
-          "ghost_type": "board_member",
-          "when_source_type": "business",
-          "reverse": true,
-          "on_export": { "source_type": "business", "target_type": "person" },
-          "note": "Board members / decision makers: the row runs business->person, same as employee."
-        },
         {
           "ghost_type": "owner",
           "when_source_type": "business",
           "when_target_type": "person",
           "reverse": true,
           "on_export": { "source_type": "business", "target_type": "person" },
-          "note": "GHOST's owner row runs business->person when a person owns the business (the bundle reads owner_of(person, business)); a business-owned business runs owner->owned and is not reversed."
+          "note": "An owner link from a business to a person means the person owns the business; the bundle reads owner_of(person, business). Business -> business owner links run owner -> owned and are not reversed."
+        },
+        {
+          "ghost_type": "employee",
+          "on_export": { "source_type": "business", "target_type": "person" },
+          "note": "On export an employed_by(person, org) relation is written business -> person as 'employee'. Reading needs no fix: the connection type maps to the inverse predicate and is swapped."
+        },
+        {
+          "ghost_type": "board_member",
+          "on_export": { "source_type": "business", "target_type": "person" },
+          "note": "On export a director_of(person, org) relation is written business -> person as 'board_member'. Reading swaps through the inverse predicate name."
         }
       ],
 
@@ -630,6 +632,18 @@
           "review": false
         },
         {
+          "when_ghost_types": ["family"],
+          "contains": ["partner", "fianc"],
+          "predicate": "partner_of",
+          "review": false
+        },
+        {
+          "when_ghost_types": ["family"],
+          "contains": ["guardian"],
+          "predicate": "guardian_of",
+          "review": false
+        },
+        {
           "when_ghost_types": ["other"],
           "contains": ["employer", "employed"],
           "predicate": "employed_by",
@@ -643,16 +657,16 @@
         "email": "email",
         "phone": "phone",
         "username": "username",
-        "social media": "username",
         "website": "url",
         "url": "url",
         "ip address": "ip",
         "ip": "ip",
         "domain": "domain",
-        "vehicle": "other",
-        "financial": "other",
         "document id": "document_id",
         "wallet": "wallet",
+        "social media": "username",
+        "vehicle": "other",
+        "financial": "other",
         "other": "other"
       },
 
@@ -684,8 +698,19 @@
         "review_tag": "review:predicate"
       },
 
+      "link_fields": {
+        "note": "Link fields: 'confidence' is 0-100; 'verification' is one of the four words below; valid_from/valid_to and evidence dates may be partial (YYYY, YYYY-MM, YYYY-MM-DD). An evidence entry carries source (required), url, date, note and contradicts (true when it speaks against the link).",
+        "verification_to_bundle": {
+          "unverified": "unverified",
+          "confirmed": "corroborated",
+          "disputed": "disputed",
+          "refuted": "refuted"
+        },
+        "evidence_kind_default": "other"
+      },
+
       "mirroring": {
-        "note": "GHOST stores undirected connections as two rows (the second is copied when the link is made; each then stands alone, note included). One row is enough for a converter: GHOST shows it on both people. The adapter collapses pairs on import and writes a single row on export.",
+        "note": "A link is written once and shows on both ends; two-way links are two independent rows. The adapter writes one row and collapses duplicate rows on read.",
         "dedupe_key": "unordered endpoints + ghost connection type",
         "emit_reverse_row_for_symmetric": false
       }

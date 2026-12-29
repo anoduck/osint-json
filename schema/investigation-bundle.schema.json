@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.invalid/schemas/investi***REMOVED***tion-bundle-1.2.json",
-  "title": "Investi***REMOVED***tion Bundle",
-  "description": "Portable bundle of entity records and relation records for people-focused investi***REMOVED***tions. Entities carry identity-level attributes only; anything true of one specific pairing (role, tenure, strength, basis) lives on a relation. Keys are snake_case and flat so records can be authored or corrected by hand. Dates may be partial (YYYY, YYYY-MM, YYYY-MM-DD) because investi***REMOVED***tion dates usually are. Person-only fields (deceased, date_of_death) and org-only fields (trade_names, no_owner) are enforced by a oneOf on entity type.",
+  "$id": "https://example.invalid/schemas/investigation-bundle-1.2.json",
+  "title": "Investigation Bundle",
+  "description": "Portable bundle of entity records and relation records for people-focused investigations. Entities carry identity-level attributes only; anything true of one specific pairing (role, tenure, strength, basis) lives on a relation. Keys are snake_case and flat so records can be authored or corrected by hand. Dates may be partial (YYYY, YYYY-MM, YYYY-MM-DD) because investigation dates usually are. Person-only fields (deceased, date_of_death) and org-only fields (trade_names, no_owner) are enforced by a oneOf on entity type.",
   "type": "object",
   "required": ["schema_version", "entities", "relations"],
   "additionalProperties": false,
@@ -127,7 +127,7 @@
         "deceased": {
           "type": "boolean",
           "default": false,
-          "description": "Person only. True when the person is known to be deceased. Death may be established without a date (obituary, court record), so this is separate from date_of_death; GHOST stores the same pair as deceased / date_of_death. Do not use the investi***REMOVED***tion 'status' for this."
+          "description": "Person only. True when the person is known to be deceased. Death may be established without a date (obituary, court record), so this is separate from date_of_death; GHOST stores the same pair as deceased / date_of_death. Do not use the investigation 'status' for this."
         },
         "nationality": {
           "type": "array",
@@ -135,7 +135,7 @@
           "description": "ISO 3166-1 alpha-3 codes, e.g. 'GBR', 'AUS'."
         },
         "gender": { "type": "string" },
-        "occupation": { "type": "string", "description": "General occupation only; a role at a specific or***REMOVED***nisation goes on the relation's 'role'." },
+        "occupation": { "type": "string", "description": "General occupation only; a role at a specific organisation goes on the relation's 'role'." },
         "description": { "type": "string" },
         "trade_names": {
           "type": "array",
@@ -230,7 +230,7 @@
         "supports": {
           "enum": ["yes", "no"],
           "default": "yes",
-          "description": "Use 'no' for evidence that argues a***REMOVED***inst the relation; the record can then still be disputed or refuted."
+          "description": "Use 'no' for evidence that argues against the relation; the record can then still be disputed or refuted."
         },
         "confidence": { "$ref": "#/$defs/confidence" }
       }

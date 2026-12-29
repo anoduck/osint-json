@@ -3,10 +3,10 @@
 ghost.py — GHOST OSINT CRM toolkit for osint-json.
 
 Replaces ghost-adapter.py and ghost-merge.py. One script, two halves:
-file operations and (new) API operations.
+file operations and API operations.
 
 File subcommands (work offline):
-  to-bundle  GHOST export -> investi***REMOVED***tion bundle (registry-driven)
+  to-bundle  GHOST export -> investigation bundle (registry-driven)
   to-ghost   bundle -> GHOST import file (new records only)
   ingest     GHOST-format file (AI chat output, another export) -> GHOST import file
   clean      GHOST export + recovery list -> complete rebuilt import file
@@ -18,13 +18,14 @@ server from --url or $GHOST_URL, default http://localhost:3001):
   fetch       GET  /api/export?project_id=N            -> writes an export file   (admin)
   new-project POST /api/projects {name}               -> prints the new project id (admin)
   push FILE   POST /api/import?project_id=N           -> imports a clean file     (admin)
-  prune       DELETE records / re-point a recovery list a***REMOVED***inst the live project
+  prune       DELETE records / re-point a recovery list against the live project
   drop-project DELETE /api/projects/{id}?confirm_name=NAME                        (admin)
 
 GHOST's import always APPENDS: it assigns new ids and never updates or deletes.
 A template export is used solely as an envelope (project block, modelOptions,
-cases) — never as data to carry along. GHOST values (connection types, option
-lists) come from the predicate registry (schema/predicate-registry.json).
+cases) -- never as data to carry along. GHOST values (connection types, option
+lists, link-field mappings) come from the predicate registry
+(schema/predicate-registry.json).
 
 Bundles: schema_version 1.2 is emitted. to-ghost also accepts 1.0 and 1.1 and
 upgrades them in memory to 1.2 (mapping death_date -> date_of_death).
@@ -37,13 +38,18 @@ API create body normalises date_of_birth — valid full dates pass through, a
 partial/invalid value is dropped to null with a warning and the original text
 kept in custom_fields.birth_date_partial. `check` reports non-full birth dates.
 
-GHOST relationship direction (confirmed by the GHOST developer, v3.5+/1.6):
-  - employee / board_member rows run FROM the business TO the person;
-  - owner rows run business -> person when a person owns the business, and
-    owner -> owned when a business owns another business;
-  - two-way links are stored as two rows; one row is enough for a converter.
-The registry's direction_fixes carry `on_export` (the GHOST row direction to
-write) and optional `when_target_type` (reading side); this script reads both.
+GHOST relationship direction (v3.6.0 documented import format):
+  a connection reads "the target is <type> to the source". parent from A to B
+  means B is A's parent; employee from a business to a person means the person
+  works for the business; owner from a business to a person means the person
+  owns the business (business -> business owner links run owner -> owned).
+  The registry's connection_types name the inverse predicate where GHOST's word
+  is the inverse (parent -> child_of), so reading swaps the ends where needed.
+
+GHOST link evidence (format 1.6, v3.6.0+): a relationship may carry confidence
+(0-100), verification (unverified|confirmed|disputed|refuted), valid_from /
+valid_to (partial dates allowed), and evidence ({source, url, date, note,
+contradicts}). The bundle's 'corroborated' maps to GHOST's 'confirmed'.
 
 Folders (repo root):
   data/      raw data (AI chat output, other tools)
@@ -62,11 +68,11 @@ Usage:
   ghost.py check     exports/project-2.json [--prev exports/older.json]
   ghost.py check     --api --project 2                 # check the live project
   ghost.py fetch     --project 2 -o exports/project-2.json
-  ghost.py new-project --name "***REMOVED*** v2"
+  ghost.py new-project --name "Sarasota v2"
   ghost.py push      imports/rebuilt.json --project 3 [--strict]
   ghost.py prune     --recovery ghost-recovery.json --project 2 [--execute]
   ghost.py prune     --ids person:28,business:7,relationship:60 --project 2 [--execute]
-  ghost.py drop-project 2 --confirm "***REMOVED***"
+  ghost.py drop-project 2 --confirm "$PROJECT_NAME"
 
 Registry resolution: --registry, $GHOST_REGISTRY, ./predicate-registry.json,
 ./registry.json, <script-dir>, <script-dir>/schema/.
@@ -86,9 +92,6 @@ from datetime import datetime, timezone
 
 REGISTRY_FILENAMES = ("predicate-registry.json", "registry.json")
 RECOVERY_FILENAME = "ghost-recovery.json"
-
-BUNDLE_VERSION = "1.2"
-BUNDLE_ACCEPTED = ("1.0", "1.1", "1.2")
 
 COLLECTIONS = (
     "people", "businesses", "cryptoWallets", "relationships",
@@ -110,6 +113,9 @@ GHOST_DATE_FIELDS = (
          ("businesses", ("registration_date",)),
          ("relationships", ("valid_from", "valid_to")),
          )
+BUNDLE_VERSION = "1.2"
+BUNDLE_ACCEPTED = ("1.0", "1.1", "1.2")
+
 
 def warn(msg):
     print(f"warning: {msg}", file=sys.stderr)
@@ -175,65 +181,51 @@ def sanitize_ghost_dates(data):
     return data
 
 # ---------------------------------------------------------------------------
-# date of birth validation (GHOST rejects anything that is not a full date)
+# dates of birth: GHOST requires a full YYYY-MM-DD
 # ---------------------------------------------------------------------------
 
-_FULL_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_ISO_DATETIME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})[T ]")
-
-
 def valid_full_date(value):
-    """Return the date as 'YYYY-MM-DD' if value is a real, complete calendar
-    date; otherwise None.
+    """Return YYYY-MM-DD if value is a complete, real calendar date, else None.
 
-    Accepts 'YYYY-MM-DD' and an ISO datetime (the date part is taken).
-    Partial dates ('1979', '2016-03') and impossible dates ('1979-02-30')
-    return None: GHOST skips a person whose birth date is not a full date.
+    An ISO datetime is accepted and its date part returned. Bare years ('1979')
+    and year-months ('2016-03') are NOT full dates for GHOST's date_of_birth.
     """
-    if value is None or not isinstance(value, str):
+    if not isinstance(value, str):
         return None
     s = value.strip()
-    if not s:
-        return None
-    m = _ISO_DATETIME_RE.match(s)
-    if m:
-        s = m.group(1)
-    if not _FULL_DATE_RE.match(s):
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$", s)
+    if not m:
         return None
     try:
-        datetime.strptime(s, "%Y-%m-%d")
+        d = datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)))
     except ValueError:
         return None
-    return s
+    return d.strftime("%Y-%m-%d")
 
 
 def sanitize_dob(rec, where=""):
-    """Make rec['date_of_birth'] a full date or null, in place.
+    """GHOST silently skips a person whose date_of_birth is not a full date.
 
-    A valid full date is normalised to YYYY-MM-DD. A partial or invalid value
-    is removed from the date field (so GHOST does not skip the person), the
-    original text is stored in custom_fields['birth_date_partial'], and a
-    warning is printed.
+    Set a valid full date (normalised), otherwise set it to null and keep the
+    original text in custom_fields.birth_date_partial with a warning.
     """
-    if not isinstance(rec, dict):
-        return
-    raw = rec.get("date_of_birth")
-    if raw in (None, ""):
-        rec["date_of_birth"] = None
-        return
-    good = valid_full_date(raw)
-    if good:
-        rec["date_of_birth"] = good
-        return
+    dob = rec.get("date_of_birth")
+    if dob in (None, ""):
+        return rec
+    full = valid_full_date(str(dob))
+    if full:
+        rec["date_of_birth"] = full
+        return rec
     rec["date_of_birth"] = None
     cf = rec.get("custom_fields")
     if not isinstance(cf, dict):
         cf = {}
         rec["custom_fields"] = cf
-    cf["birth_date_partial"] = str(raw)
-    warn(f"{where or 'person'}: date_of_birth {raw!r} is not a full date "
-         f"(GHOST requires YYYY-MM-DD and would skip the person); "
-         f"set to null, original kept in custom_fields.birth_date_partial")
+    cf["birth_date_partial"] = dob
+    warn(f"{where} person {rec.get('id')}: date_of_birth {dob!r} is not a full date; "
+         f"set to null, original kept in custom_fields.birth_date_partial "
+         f"(GHOST skips a person whose birth date is not a full date)")
+    return rec
 
 
 # ---------------------------------------------------------------------------
@@ -260,16 +252,28 @@ class Registry:
         self.connection_types = {
             k.lower(): v for k, v in self.ghost.get("connection_types", {}).items()}
 
+        # predicate -> (ghost connection type, swap). Entries flagged
+        # "export": true come first so they win when several connection types
+        # map to the same predicate. Each entry contributes both its own
+        # predicate and — when the GHOST name is the inverse of a bundle
+        # predicate (parent -> child_of, employee -> employs) — the inverse's
+        # forward predicate with swap=True, i.e. canonicalising exchanges the
+        # ends.
+        def add(pred, gtype, swap, overwrite=False):
+            if pred in self.pred_to_ghost and not overwrite:
+                return
+            self.pred_to_ghost[pred] = (gtype, swap)
+
         self.pred_to_ghost = {}
-        for gtype, spec in self.connection_types.items():
+        ordered = sorted(self.connection_types.items(),
+                         key=lambda kv: (0 if kv[1].get("export") else 1))
+        for gtype, spec in ordered:
             pred = spec["predicate"]
-            if pred in self.predicates and pred not in self.pred_to_ghost:
-                self.pred_to_ghost[pred] = (gtype, False)
-        for gtype, spec in self.connection_types.items():
-            pred = spec["predicate"]
+            if pred in self.predicates:
+                add(pred, gtype, False)
             fwd = self.inverse_to_forward.get(pred)
-            if fwd and fwd not in self.pred_to_ghost:
-                self.pred_to_ghost[fwd] = (gtype, True)
+            if fwd:
+                add(fwd, gtype, True)
 
         self.direction_fixes = self.ghost.get("direction_fixes", [])
         self.note_rules = self.ghost.get("note_rules", [])
@@ -278,6 +282,7 @@ class Registry:
         self.location_types = set(self.ghost.get("location_types", []))
         self.entity_tables = self.ghost.get("entity_tables", {})
         self.fallback = self.ghost.get("fallback", {})
+        self.link_fields = self.ghost.get("link_fields", {}) or {}
 
     def canonical(self, pred, frm, to):
         if pred in self.inverse_to_forward:
@@ -298,20 +303,16 @@ class Registry:
         return fb.get("predicate", "related_to"), bool(fb.get("review", True))
 
     def direction_fix(self, gtype, source_type, target_type=None):
-        """True when a GHOST row of this type, read from source_type to
-        target_type, should be reversed to get the bundle direction.
-
-        A fix with no when_target_type applies to any target; one with
-        when_target_type applies only to that target type (e.g. GHOST's owner
-        row is business->person when a person owns the business, and
-        owner->owned — not reversed — when a business owns another)."""
+        """Reading-side fix: True when a GHOST row of this type, from this
+        source type (and target type, when a fix names one), should be reversed
+        to reach the bundle's direction."""
         for fx in self.direction_fixes:
             if fx.get("ghost_type", "").lower() != gtype:
                 continue
             if fx.get("when_source_type", "").lower() != str(source_type).lower():
                 continue
-            want_t = fx.get("when_target_type")
-            if want_t and str(want_t).lower() != str(target_type).lower():
+            wt = fx.get("when_target_type")
+            if wt and str(wt).lower() != str(target_type).lower():
                 continue
             return bool(fx.get("reverse"))
         return False
@@ -320,19 +321,22 @@ class Registry:
         """True when a bundle row of this GHOST type, from frm_type to to_type,
         must be swapped so the GHOST row is written in GHOST's direction.
 
-        Uses the `on_export` block of the matching direction_fix (e.g.
-        employee and board_member must be written business -> person)."""
+        Decided only by a direction_fix's `on_export` pair (e.g. employee and
+        board_member are written business -> person; owner is written
+        business -> person when a person owns the business). `when_source_type`
+        and `when_target_type` are reading-side conditions and are not consulted
+        here."""
         for fx in self.direction_fixes:
             if fx.get("ghost_type", "").lower() != gtype:
                 continue
             oe = fx.get("on_export")
             if not oe:
                 continue
-            if (str(oe.get("source_type", "")).lower() == str(frm_type).lower()
-                    and str(oe.get("target_type", "")).lower() == str(to_type).lower()):
+            src = str(oe.get("source_type", "")).lower()
+            dst = str(oe.get("target_type", "")).lower()
+            if src == str(frm_type).lower() and dst == str(to_type).lower():
                 return False
-            if (str(oe.get("source_type", "")).lower() == str(to_type).lower()
-                    and str(oe.get("target_type", "")).lower() == str(frm_type).lower()):
+            if src == str(to_type).lower() and dst == str(frm_type).lower():
                 return True
         return False
 
@@ -346,81 +350,91 @@ class Registry:
                         bool(rule.get("reverse", False)))
         return pred, review, False
 
+    def verification_to_bundle(self, value):
+        table = self.link_fields.get("verification_to_bundle") or {}
+        low = str(value or "").strip().lower()
+        return table.get(low, "unverified")
+
+    def verification_to_ghost(self, value):
+        table = self.link_fields.get("verification_to_bundle") or {}
+        rev = {v.lower(): k for k, v in table.items()}
+        low = str(value or "").strip().lower()
+        return rev.get(low, "unverified")
+
     def check_drift(self, export):
-        """Compare the registry a***REMOVED***inst the export's modelOptions.
-
-        GHOST's option ids have ***REMOVED***ps (every start uses some ids) — ignore ids
-        and match on model_type + option_value. Deactivated options stay in the
-        list with is_active: false; only active ones are compared. An option
-        missing from the list is deleted, so a registry value not present is
-        genuinely stale. Connection types marked `implicit` (owner) are created
-        by GHOST itself and stay out of the list, so they are skipped.
-        """
         opts = export.get("data", {}).get("modelOptions", []) or []
-        by_type = {}
-        for o in opts:
-            mt = o.get("model_type")
-            if not mt:
-                continue
-            if o.get("is_active") is False:
-                continue
-            by_type.setdefault(mt, set()).add(str(o.get("option_value", "")).lower())
-
-        live_conn = by_type.get("connection_type", set())
-        if live_conn:
-            known = {k for k, v in self.connection_types.items() if not v.get("implicit")}
-            for v in sorted(live_conn - known):
-                warn(f"GHOST connection_type {v!r} is live but not in the registry; "
-                     f"rows using it will import as the fallback predicate")
-            for v in sorted(known - live_conn):
-                warn(f"registry lists GHOST connection_type {v!r}, which is not among "
-                     f"this export's active option values")
-
-        live_loc = by_type.get("location_type", set())
+        if not opts:
+            return
+        # Deactivated options stay in the list with is_active: false; absent
+        # means deleted. The list is complete.
+        live = {str(o.get("option_value", "")).lower() for o in opts
+                if o.get("model_type") == "connection_type"
+                and o.get("is_active") is not False and o.get("option_value")}
+        known = set(self.connection_types)
+        implicit = {g for g, s in self.connection_types.items() if s.get("implicit")}
+        for v in sorted(live - known):
+            warn(f"GHOST connection_type {v!r} is live but not in the registry; "
+                 f"rows using it will import as the fallback predicate")
+        for v in sorted((known - live) - implicit):
+            warn(f"registry lists GHOST connection_type {v!r}, which is not among "
+                 f"this export's live option values")
+        live_loc = {str(o.get("option_value", "")).lower() for o in opts
+                    if o.get("model_type") == "location_type"
+                    and o.get("is_active") is not False and o.get("option_value")}
         if live_loc:
-            known = {x.lower() for x in self.location_types}
-            for v in sorted(live_loc - known):
-                warn(f"GHOST location_type {v!r} is live but not in the registry; "
-                     f"locations using it will become 'other'")
-            for v in sorted(known - live_loc):
+            for v in sorted(live_loc - self.location_types):
+                warn(f"GHOST location_type {v!r} is live but not in the registry")
+            for v in sorted(self.location_types - live_loc):
                 warn(f"registry lists GHOST location_type {v!r}, which is not among "
-                     f"this export's active option values")
+                     f"this export's live option values")
 
 
 # ---------------------------------------------------------------------------
-# bundle version handling
+# GHOST -> bundle
 # ---------------------------------------------------------------------------
 
-def upgrade_bundle(bundle):
-    """Accept bundle schema 1.0, 1.1 or 1.2 and return a 1.2 copy.
-
-    1.0/1.1 used 'death_date' on person entities; 1.2 renamed it to
-    'date_of_death' to match GHOST. Neither version carried 'deceased',
-    'trade_names' or 'no_owner' — those default (false / []) on export.
-    """
-    b = json.loads(json.dumps(bundle))
-    ver = str(b.get("schema_version") or "1.0")
-    if ver not in BUNDLE_ACCEPTED:
-        raise SystemExit(f"bundle schema_version {ver!r} is not supported "
-                         f"(accepted: {', '.join(BUNDLE_ACCEPTED)})")
-    if ver in ("1.0", "1.1"):
-        moved = 0
-        for ent in b.get("entities", []) or []:
-            if "death_date" in ent:
-                val = ent.pop("death_date")
-                if ent.get("date_of_death") in (None, ""):
-                    ent["date_of_death"] = val
-                moved += 1
-        if moved:
-            print(f"upgrade: bundle schema {ver} -> {BUNDLE_VERSION}; "
-                  f"mapped {moved} death_date -> date_of_death", file=sys.stderr)
-        b["schema_version"] = BUNDLE_VERSION
-    return b
+def _ghost_evidence_to_bundle(items, reg):
+    """GHOST evidence entries {source, url, date, note, contradicts} -> bundle
+    evidence objects {kind, source, url, excerpt, supports}."""
+    out = []
+    default_kind = reg.link_fields.get("evidence_kind_default", "other")
+    for ev in items or []:
+        if not isinstance(ev, dict):
+            continue
+        item = {"kind": default_kind, "source": ev.get("source") or "unknown"}
+        if ev.get("url"):
+            item["url"] = ev["url"]
+        note = ev.get("note") or ""
+        if ev.get("date"):
+            item["excerpt"] = f"[{ev['date']}] {note}".strip() if note else f"[{ev['date']}]"
+        elif note:
+            item["excerpt"] = note
+        if ev.get("contradicts"):
+            item["supports"] = "no"
+        out.append(item)
+    return out
 
 
-# ---------------------------------------------------------------------------
-# GHOST -> bundle  (unchanged from ghost-adapter.py)
-# ---------------------------------------------------------------------------
+def _bundle_evidence_to_ghost(items):
+    """Bundle evidence objects -> GHOST format 1.6 evidence entries."""
+    out = []
+    for it in items or []:
+        if not isinstance(it, dict):
+            continue
+        src = it.get("source") or it.get("kind") or "unknown"
+        e = {"source": str(src)[:500]}
+        if it.get("url"):
+            e["url"] = it["url"]
+        ca = it.get("collected_at")
+        if ca:
+            e["date"] = str(ca)[:10]
+        if it.get("excerpt"):
+            e["note"] = str(it["excerpt"])[:5000]
+        if it.get("supports") == "no":
+            e["contradicts"] = True
+        out.append(e)
+    return out
+
 
 def ghost_person_to_entity(p, project_id, reg):
     ent = {
@@ -437,8 +451,9 @@ def ghost_person_to_entity(p, project_id, reg):
         ent["birth_date"] = p["date_of_birth"]
     if p.get("deceased"):
         ent["deceased"] = True
-    if p.get("date_of_death") or p.get("dateOfDeath"):
-        ent["date_of_death"] = p.get("date_of_death") or p.get("dateOfDeath")
+    dd = p.get("date_of_death") or p.get("dateOfDeath")
+    if dd:
+        ent["date_of_death"] = dd
 
     ids = []
     for od in p.get("osint_data") or []:
@@ -515,7 +530,6 @@ def ghost_business_to_entity(b, project_id):
 
     if b.get("notes"):
         ent["notes"] = b["notes"]
-
     if b.get("trade_names"):
         ent["trade_names"] = list(b["trade_names"])
     if b.get("no_owner"):
@@ -637,12 +651,22 @@ def bundle_from_ghost(export, reg, project_id=None):
             if meta:
                 role = "; ".join(x for x in (role, meta) if x)
 
+        verification = "unverified"
+        if r.get("verification"):
+            verification = reg.verification_to_bundle(r.get("verification"))
+
         rel = {
             "id": f"rel:ghost-{project_id}-{r['id']}",
             "from": frm, "to": to, "predicate": pred,
-            "verification": "unverified",
-            "evidence": [],
+            "verification": verification,
+            "evidence": _ghost_evidence_to_bundle(r.get("evidence"), reg),
         }
+        if r.get("confidence") is not None:
+            rel["confidence"] = r["confidence"]
+        if r.get("valid_from"):
+            rel["valid_from"] = r["valid_from"]
+        if r.get("valid_to"):
+            rel["valid_to"] = r["valid_to"]
         if role:
             rel["role"] = role
         if notes:
@@ -671,10 +695,44 @@ def bundle_from_ghost(export, reg, project_id=None):
 
 
 # ---------------------------------------------------------------------------
+# bundle version upgrade (1.0 / 1.1 -> 1.2)
+# ---------------------------------------------------------------------------
+
+def upgrade_bundle(bundle):
+    """Accept bundle schema 1.0, 1.1 or 1.2 and return a 1.2 copy.
+
+    1.0/1.1 used 'death_date' on entities; 1.2 renames it to 'date_of_death'
+    (GHOST's key). Any other schema_version is rejected.
+    """
+    if not isinstance(bundle, dict):
+        raise SystemExit("bundle is not a JSON object")
+    ver = str(bundle.get("schema_version") or "1.0")
+    if ver not in BUNDLE_ACCEPTED:
+        raise SystemExit(f"bundle schema_version {ver!r} is not supported "
+                         f"(accepted: {', '.join(BUNDLE_ACCEPTED)})")
+    doc = json.loads(json.dumps(bundle))
+    mapped = 0
+    if ver in ("1.0", "1.1"):
+        for ent in doc.get("entities", []) or []:
+            if not isinstance(ent, dict):
+                continue
+            if "death_date" in ent:
+                dd = ent.pop("death_date")
+                if "date_of_death" not in ent or ent.get("date_of_death") in (None, ""):
+                    ent["date_of_death"] = dd
+                mapped += 1
+        doc["schema_version"] = BUNDLE_VERSION
+        if mapped:
+            print(f"upgrade: bundle schema {ver} -> {BUNDLE_VERSION}; "
+                  f"mapped {mapped} death_date -> date_of_death", file=sys.stderr)
+    return doc
+
+
+# ---------------------------------------------------------------------------
 # envelope + bundle -> GHOST
 # ---------------------------------------------------------------------------
 
-def empty_envelope(version="1.5"):
+def empty_envelope(version="1.6"):
     data = {k: [] for k in (
         "projects", "people", "businesses", "cryptoWallets", "relationships",
         "properties", "assets", "transactions", "wirelessNetworks", "osintRecords",
@@ -683,13 +741,11 @@ def empty_envelope(version="1.5"):
 
 
 def ghost_from_bundle(bundle, reg, template=None, project_id=None):
-    # Accept 1.0 / 1.1 bundles as well; they are upgraded to 1.2 here.
-    bundle = upgrade_bundle(bundle)
-
     # The template is an ENVELOPE only. Its records are NOT copied into the
     # output: GHOST's importer appends, so echoing them back would duplicate
     # everything already in the project.
-    export = empty_envelope(reg.ghost.get("export_version"))
+    bundle = upgrade_bundle(bundle)
+    export = empty_envelope(reg.ghost.get("export_version") or "1.6")
     if template:
         t = template.get("data", {}) or {}
         export["version"] = template.get("version") or export["version"]
@@ -757,7 +813,7 @@ def ghost_from_bundle(bundle, reg, template=None, project_id=None):
                 "created_at": now_iso(), "updated_at": now_iso(),
                 "project_id": project_id, "case_id": gh.get("ghost_case_id"),
             }
-            sanitize_dob(rec, f"person {ent['id']}")
+            sanitize_dob(rec, "to-ghost:")
             data["people"].append(rec)
             id_map[ent["id"]] = ("person", next_person)
             next_person += 1
@@ -827,18 +883,12 @@ def ghost_from_bundle(bundle, reg, template=None, project_id=None):
             if swap:
                 frm, to = to, frm
 
-        # GHOST's own direction for this row type (employee / board_member:
-        # business -> person; owner: business -> person when a person owns it).
         if reg.export_direction(gtype, frm[0], to[0]):
             frm, to = to, frm
 
         bits = []
         if rel.get("role"):
             bits.append(rel["role"])
-        if rel.get("confidence") is not None:
-            bits.append(f"confidence {rel['confidence']}")
-        if rel.get("verification") and rel.get("verification") != "unverified":
-            bits.append(rel["verification"])
         note = "; ".join(bits) or None
         if gtype == "other" and pred != "related_to":
             note = f"{pred}: {note}" if note else pred
@@ -846,18 +896,28 @@ def ghost_from_bundle(bundle, reg, template=None, project_id=None):
         m = re.match(r"ghost:case_id=(\d+)$", rel.get("context") or "")
         case_id = int(m.group(1)) if m else None
 
+        verification = reg.verification_to_ghost(rel.get("verification")) \
+            if rel.get("verification") else "unverified"
+        evidence = _bundle_evidence_to_ghost(rel.get("evidence"))
+
         def add_row(src, dst):
             nonlocal next_rel
-            data["relationships"].append({
+            row = {
                 "id": next_rel, "project_id": project_id, "case_id": case_id,
                 "source_type": src[0], "source_id": src[1],
                 "target_type": dst[0], "target_id": dst[1],
                 "relationship_type": gtype, "note": note,
-                "created_at": now_iso(), "updated_at": now_iso()})
+                "confidence": rel.get("confidence"),
+                "verification": verification,
+                "valid_from": rel.get("valid_from"),
+                "valid_to": rel.get("valid_to"),
+                "evidence": json.loads(json.dumps(evidence)),
+                "created_at": now_iso(), "updated_at": now_iso(),
+            }
+            data["relationships"].append(row)
             next_rel += 1
 
         add_row(frm, to)
-        # One row is enough: GHOST shows a two-way link on both records.
         if pred in reg.symmetric and reg.ghost.get("mirroring", {}).get("emit_reverse_row_for_symmetric"):
             add_row(to, frm)
 
@@ -873,21 +933,24 @@ def ingest(src, template=None, project_id=None):
     sdata = src.get("data", {}) or {}
     tdata = (template or {}).get("data", {}) or {}
 
-    export = empty_envelope(src.get("version") or (template or {}).get("version") or "1.5")
+    export = empty_envelope(src.get("version") or (template or {}).get("version") or "1.6")
     data = export["data"]
     data["modelOptions"] = json.loads(json.dumps(
         tdata.get("modelOptions") or sdata.get("modelOptions") or []))
 
     if tdata.get("projects"):
         data["projects"] = json.loads(json.dumps(tdata["projects"]))
+    if project_id is None:
+        projs = data["projects"]
+        project_id = projs[0]["id"] if projs else 2
     if not data["projects"]:
         srcp = (sdata.get("projects") or [{}])[0]
-        data["projects"] = [{"id": project_id or 2, "name": srcp.get("name") or "import",
+        data["projects"] = [{"id": project_id, "name": srcp.get("name") or "import",
                              "description": None, "status": "active",
                              "allow_cross_linking": False, "icon": None,
                              "created_at": now_iso()}]
     eps = data["projects"]
-    if project_id is not None and eps[0].get("id") != project_id:
+    if eps[0].get("id") != project_id and project_id is not None:
         eps[0]["id"] = project_id
     proj_id = eps[0]["id"]
 
@@ -922,7 +985,9 @@ def ingest(src, template=None, project_id=None):
         if q.get("case_id") is not None:
             q["case_id"] = case_map.get(q["case_id"], q["case_id"])
         q["connections"] = []
-        sanitize_dob(q, f"person {p.get('id')}")
+        q.setdefault("deceased", False)
+        q.setdefault("date_of_death", None)
+        sanitize_dob(q, "ingest:")
         data["people"].append(q)
         pmap[p.get("id")] = n
 
@@ -943,6 +1008,8 @@ def ingest(src, template=None, project_id=None):
         for emp in q.get("employees") or []:
             if emp.get("person_id") is not None:
                 emp["person_id"] = pmap.get(emp["person_id"], emp["person_id"])
+        q.setdefault("trade_names", [])
+        q.setdefault("no_owner", False)
         data["businesses"].append(q)
         bmap[b.get("id")] = m
 
@@ -954,6 +1021,19 @@ def ingest(src, template=None, project_id=None):
         q["id"] = w
         q["project_id"] = proj_id
         data["cryptoWallets"].append(q)
+
+    # online accounts (format 1.7)
+    if sdata.get("onlineAccounts") is not None:
+        oas = []
+        for oa in sdata.get("onlineAccounts") or []:
+            q = json.loads(json.dumps(oa))
+            q["project_id"] = proj_id
+            if q.get("person_id") is not None:
+                q["person_id"] = pmap.get(q["person_id"], q["person_id"])
+            if q.get("business_id") is not None:
+                q["business_id"] = bmap.get(q["business_id"], q["business_id"])
+            oas.append(q)
+        data["onlineAccounts"] = oas
 
     # relationships
     rmap = {"person": pmap, "business": bmap}
@@ -1018,8 +1098,8 @@ BUSINESS_DEFAULTS = {
     "longitude": None, "phone": None, "email": None, "website": None,
     "owner_person_id": None, "registration_number": None, "registration_date": None,
     "status": "active", "employees": [], "trade_names": [], "no_owner": False,
-    "notes": None, "created_at": None, "updated_at": None, "owner_business_id": None,
-    "project_id": None, "case_id": None,
+    "notes": None, "created_at": None,
+    "updated_at": None, "owner_business_id": None, "project_id": None, "case_id": None,
 }
 
 TABLE = {"person": "people", "business": "businesses"}
@@ -1080,6 +1160,11 @@ def _apply_merge(data, act):
         for emp in b.get("employees") or []:
             if emp.get("person_id") in maps["person"]:
                 emp["person_id"] = maps["person"][emp["person_id"]]
+    for oa in data.get("onlineAccounts", []) or []:
+        if oa.get("person_id") in maps["person"]:
+            oa["person_id"] = maps["person"][oa["person_id"]]
+        if oa.get("business_id") in maps["business"]:
+            oa["business_id"] = maps["business"][oa["business_id"]]
 
     data[table] = [x for x in data[table] if x.get("id") not in drops]
     _dedupe_relationships(data)
@@ -1131,15 +1216,21 @@ def _endpoint(v, etype, refs):
     return (etype, v)
 
 
-def _add_rel_row(data, src, dst, rtype, note, case_id, mirror=False):
+def _add_rel_row(data, src, dst, rtype, note, case_id, mirror=False, extra=None):
+    extra = extra or {}
+
     def row(a, b):
-        return {"id": max((r.get("id", 0) for r in data["relationships"]
-                           if isinstance(r.get("id"), int)), default=0) + 1,
-                "project_id": None, "case_id": case_id,
-                "source_type": a[0], "source_id": a[1],
-                "target_type": b[0], "target_id": b[1],
-                "relationship_type": rtype, "note": note,
-                "created_at": now_iso(), "updated_at": now_iso()}
+        r = {"id": max((r.get("id", 0) for r in data["relationships"]
+                        if isinstance(r.get("id"), int)), default=0) + 1,
+             "project_id": None, "case_id": case_id,
+             "source_type": a[0], "source_id": a[1],
+             "target_type": b[0], "target_id": b[1],
+             "relationship_type": rtype, "note": note,
+             "created_at": now_iso(), "updated_at": now_iso()}
+        for k, v in extra.items():
+            if v not in (None, ""):
+                r[k] = json.loads(json.dumps(v))
+        return r
     data["relationships"].append(row(src, dst))
     if mirror:
         data["relationships"].append(row(dst, src))
@@ -1150,8 +1241,10 @@ def _apply_relate(data, act, refs):
     tt = act.get("target_type", "person")
     src = _endpoint(act.get("source"), st, refs)
     dst = _endpoint(act.get("target"), tt, refs)
+    extra = {k: act.get(k) for k in
+             ("confidence", "verification", "valid_from", "valid_to", "evidence")}
     _add_rel_row(data, src, dst, act.get("relationship_type"), act.get("note"),
-                 act.get("case_id"), bool(act.get("mirror")))
+                 act.get("case_id"), bool(act.get("mirror")), extra)
 
 
 def _renumber_and_place(data, project_id):
@@ -1163,6 +1256,7 @@ def _renumber_and_place(data, project_id):
         c["id"] = cmap[c["id"]]
         c["project_id"] = project_id
 
+    pmap = bmap = {}
     for rtype, table in TABLE.items():
         rows = data.get(table, [])
         old = [x["id"] for x in rows]
@@ -1199,6 +1293,14 @@ def _renumber_and_place(data, project_id):
             if emp.get("person_id") is not None:
                 emp["person_id"] = pmap.get(emp["person_id"], emp["person_id"])
 
+    for i, oa in enumerate(data.get("onlineAccounts", []) or [], 1):
+        oa["id"] = i
+        oa["project_id"] = project_id
+        if oa.get("person_id") is not None:
+            oa["person_id"] = pmap.get(oa["person_id"], oa["person_id"])
+        if oa.get("business_id") is not None:
+            oa["business_id"] = bmap.get(oa["business_id"], oa["business_id"])
+
 
 def clean(export, recovery, project_id=None):
     data = json.loads(json.dumps(export.get("data", {})))
@@ -1225,7 +1327,12 @@ def clean(export, recovery, project_id=None):
             warn(f"recovery: unknown op {op!r}; skipped")
 
     for p in data.get("people", []):
-        sanitize_dob(p, f"person {p.get('id')}")
+        p.setdefault("deceased", False)
+        p.setdefault("date_of_death", None)
+        sanitize_dob(p, "clean:")
+    for b in data.get("businesses", []):
+        b.setdefault("trade_names", [])
+        b.setdefault("no_owner", False)
 
     _dedupe_relationships(data)
     _drop_dangling(data)
@@ -1238,7 +1345,7 @@ def clean(export, recovery, project_id=None):
 
     _renumber_and_place(data, project_id)
 
-    out = empty_envelope(export.get("version") or "1.5")
+    out = empty_envelope(export.get("version") or "1.6")
     out["scope"] = export.get("scope") or "project"
     out["data"]["projects"] = [{
         "id": project_id,
@@ -1252,6 +1359,8 @@ def clean(export, recovery, project_id=None):
     out["data"]["modelOptions"] = data.get("modelOptions", [])
     for k in COLLECTIONS:
         out["data"][k] = data.get(k, [])
+    if "onlineAccounts" in data:
+        out["data"]["onlineAccounts"] = data["onlineAccounts"]
 
     print(f"clean: {len(out['data']['people'])} people, "
           f"{len(out['data']['businesses'])} businesses, "
@@ -1300,6 +1409,19 @@ def check_export(export, prev=None):
         if name and len(bs) > 1:
             print(f"DUPLICATE BUSINESS {name!r}: ids {[x['id'] for x in bs]} "
                   f"(details={[bool(x.get('notes') or x.get('employees')) for x in bs]})")
+
+    # --- birth dates GHOST would reject, and deceased flags
+    for p in people:
+        dob = p.get("date_of_birth")
+        if dob and not valid_full_date(str(dob)):
+            print(f"NOTICE person {p['id']}: date_of_birth {dob!r} is not a full date "
+                  f"(GHOST will skip this person on import)")
+        notes = p.get("notes") or ""
+        if re.search(r"\b(deceased|died|obituary)\b", notes, re.I) \
+                and not p.get("deceased") and not p.get("date_of_death"):
+            print(f"NOTICE person {p['id']} notes suggest deceased but deceased=false")
+        if p.get("deceased") and not p.get("date_of_death"):
+            print(f"NOTICE person {p['id']} deceased=true without date_of_death")
 
     # --- dangling references
     pids = {p["id"] for p in people}
@@ -1350,23 +1472,6 @@ def check_export(export, prev=None):
                 print(f"NOTICE person {p['id']} case_name {p.get('case_name')!r} "
                       f"!= case {p['case_id']} name {cn!r}")
 
-    # --- deceased / date_of_death consistency
-    for p in people:
-        if not p.get("deceased") and re.search(r"\b(deceased|died|obituary)\b",
-                                               p.get("notes") or "", re.I):
-            print(f"NOTICE person {p['id']} notes suggest deceased but deceased=false")
-        if p.get("deceased") and not p.get("date_of_death"):
-            print(f"NOTICE person {p['id']} deceased=true without date_of_death")
-
-    # --- date of birth must be a full date or GHOST skips the person on import
-    for p in people:
-        dob = p.get("date_of_birth")
-        if dob in (None, ""):
-            continue
-        if valid_full_date(dob) is None:
-            print(f"NOTICE person {p['id']}: date_of_birth {dob!r} is not a full date "
-                  f"(GHOST will skip this person on import)")
-
     # --- duplicated (symmetrical) relationships and identical-note mirror pairs
     keys = {}
     for r in rels:
@@ -1409,10 +1514,10 @@ def check_export(export, prev=None):
         print("ISOLATED people (no relationship and no employee link): "
               + ", ".join(f"{p['id']} {_norm_name(p) or '(unnamed)'}" for p in orphans))
 
-    # --- diff a***REMOVED***inst an earlier export
+    # --- diff against an earlier export
     if prev:
         pdata = prev.get("data", {})
-        print(f"diff a***REMOVED***inst earlier export ({len(pdata.get('people', []) or [])} people):")
+        print(f"diff against earlier export ({len(pdata.get('people', []) or [])} people):")
         for table in ("people", "businesses", "relationships", "cases"):
             old = {x.get("id") for x in (pdata.get(table) or [])}
             new = {x.get("id") for x in (data.get(table) or [])}
@@ -1552,13 +1657,20 @@ def cmd_push(args):
         errs = body.get("errors") if isinstance(body, dict) else None
         if errs:
             warn(f"import finished with {len(errs)} record error(s); see 'errors' above")
+    if isinstance(body, dict) and body.get("ids"):
+        print(f"new ids returned for {len(body['ids'])} record(s) (GHOST 3.7+); "
+              f"update via PUT /api/<section>/<id>", file=sys.stderr)
 
 
-def _relate_body(project, st, sid, tt, tid, rtype, note=None, case_id=None):
-    return {"project_id": project,
+def _relate_body(project, st, sid, tt, tid, rtype, note=None, case_id=None, extra=None):
+    body = {"project_id": project,
             "source_type": st, "source_id": sid,
             "target_type": tt, "target_id": tid,
             "relationship_type": rtype, "note": note, "case_id": case_id}
+    for k, v in (extra or {}).items():
+        if v not in (None, ""):
+            body[k] = v
+    return body
 
 
 def _person_create_body(project, rec):
@@ -1587,8 +1699,6 @@ def _person_create_body(project, rec):
         "lastName": rec.get("last_name"),
         "patronymic": rec.get("patronymic"),
         "dateOfBirth": dob,
-        "deceased": True if rec.get("deceased") else None,
-        "dateOfDeath": rec.get("date_of_death") or rec.get("dateOfDeath"),
         "category": rec.get("category"),
         "status": rec.get("status"),
         "crmStatus": rec.get("crm_status"),
@@ -1602,6 +1712,11 @@ def _person_create_body(project, rec):
     for k, v in optional.items():
         if v not in (None, "", []):
             body[k] = v
+    if rec.get("deceased"):
+        body["deceased"] = True
+    dod = valid_full_date(str(rec.get("date_of_death"))) if rec.get("date_of_death") else None
+    if dod:
+        body["dateOfDeath"] = dod
     return body
 
 
@@ -1616,32 +1731,27 @@ def _business_create_body(project, rec):
         "project_id": project,
     }
     optional = {
-        "type": rec.get("type"),
-        "industry": rec.get("industry"),
-        "address": rec.get("address"),
-        "city": rec.get("city"),
-        "state": rec.get("state"),
-        "country": rec.get("country"),
+        "type": rec.get("type"), "industry": rec.get("industry"),
+        "address": rec.get("address"), "city": rec.get("city"),
+        "state": rec.get("state"), "country": rec.get("country"),
         "postal_code": rec.get("postal_code"),
-        "latitude": rec.get("latitude"),
-        "longitude": rec.get("longitude"),
-        "phone": rec.get("phone"),
-        "email": rec.get("email"),
+        "latitude": rec.get("latitude"), "longitude": rec.get("longitude"),
+        "phone": rec.get("phone"), "email": rec.get("email"),
         "website": rec.get("website"),
         "owner_person_id": rec.get("owner_person_id"),
         "owner_business_id": rec.get("owner_business_id"),
         "registration_number": rec.get("registration_number"),
         "registration_date": rec.get("registration_date"),
-        "status": rec.get("status"),
-        "notes": rec.get("notes"),
-        "case_id": rec.get("case_id"),
-        "trade_names": rec.get("trade_names") or None,
-        "no_owner": True if rec.get("no_owner") else None,
+        "status": rec.get("status"), "notes": rec.get("notes"),
         "employees": rec.get("employees") or None,
+        "trade_names": rec.get("trade_names") or None,
+        "case_id": rec.get("case_id"),
     }
     for k, v in optional.items():
         if v not in (None, "", []):
             body[k] = v
+    if rec.get("no_owner"):
+        body["no_owner"] = True
     return body
 
 
@@ -1649,40 +1759,12 @@ def _ref_endpoint(v, etype, refs):
     """Resolve a relate endpoint: {'ref': name}, 'ref:name', a bare ref name,
     or a plain id."""
     if isinstance(v, dict) and "ref" in v:
-        return refs.get(v["ref"])
-    if isinstance(v, str):
+        return refs.get(v["ref"], (etype, None))
+    if isinstance(v, str) and not v.isdigit():
         key = v[4:] if v.startswith("ref:") else v
         if key in refs:
             return refs[key]
     return (etype, v)
-
-
-def _maybe_relate_add(conf, project, act, rec, args, refs):
-    """POST a recovery 'add' action to the matching create endpoint —
-    /api/people (PersonCreate) or /api/businesses (BusinessCreate).
-    Dry run unless --execute. The new id is stored as refs[act['ref']]."""
-    etype = act.get("type", "person")
-    if etype == "business":
-        endpoint = "/businesses"
-        body = _business_create_body(project, rec)
-        label = f"business {body.get('name')}"
-    else:
-        endpoint = "/people"
-        body = _person_create_body(project, rec)
-        label = f"person {body.get('firstName')} {body.get('lastName') or ''}".strip()
-    if not args.execute:
-        print(f"plan: create {label}")
-        return None, None
-    status, resp = api_call(conf, "POST", endpoint, body=body)
-    if status not in (200, 201):
-        _fail(f"create {etype}", status, resp)
-    new_id = resp.get("id") if isinstance(resp, dict) else None
-    print(f"created {label} -> id {new_id}")
-    ref = act.get("ref")
-    if ref and new_id is not None:
-        refs[ref] = (etype, new_id)
-        print(f"  ref {ref} = {etype}:{new_id}")
-    return status, resp
 
 
 def cmd_prune(args):
@@ -1691,7 +1773,7 @@ def cmd_prune(args):
 
     GHOST cannot change a relationship's endpoints (RelationshipUpdate covers
     only case_id, relationship_type, note), and deleting a record cascades to
-    its relationships. So re-pointed relationships, the 'add' records, and the
+    its records. So re-pointed relationships, the 'add' records, and the
     'relate' rows are created FIRST; the dropped records are DELETEd last.
 
     Applied ops: merge (business/person), delete, add (person/business),
@@ -1751,10 +1833,12 @@ def cmd_prune(args):
                     if key in seen:
                         continue
                     seen.add(key)
+                    extra = {k: new.get(k) for k in
+                             ("confidence", "verification", "valid_from", "valid_to", "evidence")}
                     post_rels.append(_relate_body(
                         project, new["source_type"], new["source_id"],
                         new["target_type"], new["target_id"],
-                        new["relationship_type"], new.get("note"), new.get("case_id")))
+                        new["relationship_type"], new.get("note"), new.get("case_id"), extra))
 
                 if t == "business":
                     kb = bus_by_id.get(keep)
@@ -1782,11 +1866,13 @@ def cmd_prune(args):
                 tt = act.get("target_type", "person")
                 src = _ref_endpoint(act.get("source"), st, refs)
                 dst = _ref_endpoint(act.get("target"), tt, refs)
-                if src is None or dst is None:
+                if src[1] is None or dst[1] is None:
                     if args.execute:
-                        warn(f"relate: unresolved endpoint (ref not created?); skipped: {act}")
+                        warn(f"relate: unresolved endpoint ({act.get('source')} -> "
+                             f"{act.get('target')}); skipped")
                     else:
-                        print(f"plan: relate {act.get('relationship_type')} (...) "
+                        print(f"plan: relate {act.get('relationship_type')} "
+                              f"({act.get('source')} -> {act.get('target')}) "
                               f"— endpoints resolve after the add is created")
                     continue
                 rows = [(src, dst)]
@@ -1797,12 +1883,16 @@ def cmd_prune(args):
                     if key in seen:
                         continue
                     seen.add(key)
+                    extra = {k: act.get(k) for k in
+                             ("confidence", "verification", "valid_from", "valid_to", "evidence")}
                     post_rels.append(_relate_body(
                         project, a[0], a[1], b[0], b[1],
-                        act.get("relationship_type"), act.get("note"), act.get("case_id")))
+                        act.get("relationship_type"), act.get("note"),
+                        act.get("case_id"), extra))
 
             elif op == "set":
-                warn(f"set: not applied by prune (run clean + push to apply field edits)")
+                warn(f"set action for {act.get('type')}/{act.get('id')} is not applied by prune "
+                     f"(arbitrary field edits go through clean + push)")
 
     if args.ids:
         for item in args.ids.split(","):
@@ -1817,7 +1907,7 @@ def cmd_prune(args):
         return
 
     if post_rels:
-        print(f"plan: create {len(post_rels)} relationship row(s) before deleting")
+        print(f"plan: create {len(post_rels)} relationship row(s) on the keepers first")
         for b in post_rels:
             print(f"  + {b['source_type']} {b['source_id']} -> {b['target_type']} "
                   f"{b['target_id']} [{b['relationship_type']}] {b.get('note') or ''}")
@@ -1835,6 +1925,7 @@ def cmd_prune(args):
         return
 
     if args.recovery:
+        # create the repaired links and employee lists before removing anything
         for b in post_rels:
             status, body = api_call(conf, "POST", "/relationships", body=b)
             if status not in (200, 201):
@@ -1854,6 +1945,34 @@ def cmd_prune(args):
         if status not in (200, 204):
             _fail(f"delete {t}/{i}", status, body)
         print(f"deleted {t}/{i}")
+
+
+def _maybe_relate_add(conf, project, act, rec, args, refs=None):
+    """POST a recovery 'add' action to the matching create endpoint —
+    /api/people (PersonCreate) or /api/businesses (BusinessCreate).
+    Dry run unless --execute. The new id is stored as refs[act['ref']]."""
+    etype = act.get("type") or "person"
+    if etype == "business":
+        endpoint = "/businesses"
+        body = _business_create_body(project, rec)
+        label = f"business {body.get('name')}"
+    else:
+        endpoint = "/people"
+        body = _person_create_body(project, rec)
+        label = f"person {body.get('firstName')} {body.get('lastName') or ''}".strip()
+    if not args.execute:
+        print(f"plan: create {label}")
+        return None, None
+    status, resp = api_call(conf, "POST", endpoint, body=body)
+    if status not in (200, 201):
+        _fail(f"create {etype}", status, resp)
+    new_id = resp.get("id") if isinstance(resp, dict) else None
+    print(f"created {label} -> id {new_id}")
+    ref = act.get("ref")
+    if ref and new_id is not None and refs is not None:
+        refs[ref] = (etype, new_id)
+        print(f"  ref {ref} = {etype}:{new_id}")
+    return status, resp
 
 
 # ---------------------------------------------------------------------------
@@ -1995,7 +2114,7 @@ def main():
             src = json.load(f)
         if "data" not in src or "schema_version" in src:
             raise SystemExit("source is not a GHOST export (expected a top-level 'data' "
-                             "object); for an investi***REMOVED***tion bundle use to-ghost")
+                             "object); for an investigation bundle use to-ghost")
         template = None
         if args.template:
             with open(args.template) as f:
