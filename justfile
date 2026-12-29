@@ -26,8 +26,8 @@ GHOST_TOKEN := env("GHOST_TOKEN")
 GHOST_URL := env("GHOST_URL")
 OLD_PROJ := env("OLD_PROJ")
 
-OLD_PROJ_NAME := env("OLD_PROJECT_NAME", "")
-NEW_PROJ_NAME := env("NEW_PROJECT", "Sarasota v2")
+OLD_PROJ_NAME := env("OLD_PROJECT_NAME")
+export NEW_PROJ_NAME := env("NEW_PROJECT_NAME")
 RECOVERY := "ghost-recovery.json"
 ENV_FILE := ".env"
 
@@ -90,7 +90,7 @@ tunnel-close:
 # step 1 — pull the current state of the old project and check it
 [group('check')]
 fetch: _guard
-    {{GHOST}} fetch --project {{OLD_PROJ}} -o {{EXPORT_FILE}}
+    {{GHOST}} fetch --project {{CUR_PROJ}} -o {{EXPORT_FILE}}
 
 # run the duplicate / dangling / case checks on any export file
 [group('check')]
@@ -108,10 +108,10 @@ clean: fetch
 
 # step 3 — create the new empty project, store its id as NEW_PROJ in .env
 [group('Project Management')]
-new-project name="{{NEW_PROJECT}}": _guard
+new-project name="{{NEW_PROJ}}": _guard
     #!/usr/bin/env bash
     set -euo pipefail
-    json=$({{GHOST}} new-project --name "{{name}}")
+    json=$({{GHOST}} new-project --name "{{NEW_PROJ_NAME}}")
     id=$(printf '%s\n' "$json" | jq -r '.project.id // .id // empty')
     if [ -z "$id" ]; then
         echo "could not read the new project id from the response:" >&2
@@ -119,7 +119,7 @@ new-project name="{{NEW_PROJECT}}": _guard
         exit 1
     fi
     just _store-new-proj "$id"
-    echo "new project id: $id  (NEW_PROJ written to {{ENV_FILE}})"
+    echo "new project id: $id  ($NEW_PROJ written to {{ENV_FILE}})"
 
 # ---------------------------------------------------------------------------
 # step 4 — push the rebuilt file into the new project, then verify live
@@ -162,10 +162,10 @@ ingest:
 
 # alternative to rebuilding: repair the old project in place (dry run first)
 # prune-dry:
-    # {{GHOST}} prune --recovery {{RECOVERY}} --project {{OLD_PROJ}}
+#    # {{GHOST}} prune --recovery {{RECOVERY}} --project {{OLD_PROJ}}
 
 # prune: _guard
-    # {{GHOST}} prune --recovery {{RECOVERY}} --project {{OLD_PROJ}} --execute
+#    # {{GHOST}} prune --recovery {{RECOVERY}} --project {{OLD_PROJ}} --execute
 
 # ---------------------------------------------------------------------------
 # Curl an API mapping from Ghost
