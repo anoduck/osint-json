@@ -128,6 +128,7 @@ def now_iso():
 # More date sanitation functions for Ghost.
 # ---------------------------------------------------------------------------
 
+
 def _hold_partial(rec, field, v, table):
     """Keep the original text of a partial date somewhere harmless."""
     if table == "relationships":
@@ -184,6 +185,7 @@ def sanitize_ghost_dates(data):
 # dates of birth: GHOST requires a full YYYY-MM-DD
 # ---------------------------------------------------------------------------
 
+
 def valid_full_date(value):
     """Return YYYY-MM-DD if value is a complete, real calendar date, else None.
 
@@ -231,6 +233,7 @@ def sanitize_dob(rec, where=""):
 # ---------------------------------------------------------------------------
 # Registry
 # ---------------------------------------------------------------------------
+
 
 class Registry:
     def __init__(self, path):
@@ -283,6 +286,7 @@ class Registry:
         self.entity_tables = self.ghost.get("entity_tables", {})
         self.fallback = self.ghost.get("fallback", {})
         self.link_fields = self.ghost.get("link_fields", {}) or {}
+
 
     def canonical(self, pred, frm, to):
         if pred in self.inverse_to_forward:
@@ -545,6 +549,61 @@ def ghost_business_to_entity(b, project_id):
 
 
 def bundle_from_ghost(export, reg, project_id=None):
+    """Convert one GHOST export (project-scoped) into an investigation bundle.
+
+    Returns a bundle dict (schema_version 1.2): ``entities`` built from the
+    export's people and businesses, ``relations`` from its relationships.
+
+    Entities
+      * people  -> type "person", id "person:<project_id>-<ghost id>"
+      * businesses -> type "org",  id "org:<project_id>-<ghost id>"
+        (GHOST calls the table "business"; the bundle schema's entity type is
+        "org". Every lookup that touches an entity type must go through the
+        same business->org mapping — see etype_of in this function — or the
+        relationship loop silently drops every business endpoint.)
+      * GHOST-only bookkeeping (created_at, updated_at, category, status,
+        ghost_case_id/name, ...) is kept under ``custom`` (ghost_* keys).
+      * date_of_death comes from the export's date_of_death *or* dateOfDeath;
+        ``deceased`` is copied only when true. Identifiers become
+        ``identifiers[]`` via the registry's identifier_out map; locations go
+        through the registry's location_types (unknown types become "other");
+        addresses, aliases, notes, trade_names, no_owner are carried over.
+
+    Relations
+      * only rows whose relationship_type maps to a registry predicate are
+        emitted (reg.ghost_map); an unmapped type becomes the registry
+        fallback and carries the review_tag for checking.
+      * GHOST's stored direction is reading-side data: reg.direction_fix
+        reverses a row when its type is stored backwards (e.g. owner), the
+        registry's note_rules may rename the predicate and/or reverse it, and
+        reg.canonical then puts the pair in the bundle's direction.
+      * rows are deduplicated by reg.edge_key(predicate, from, to); a second
+        row for the same edge is recorded in ``tags`` as ghost:mirror_rel_id=
+        and, if its note adds information, appended to the first row's notes.
+        Rows whose endpoint is not an emitted entity are skipped with a
+        warning (never emitted dangling).
+      * link fields (GHOST 3.6 / format 1.6) are mapped: verification via
+        reg.verification_to_bundle, evidence via _ghost_evidence_to_bundle,
+        plus confidence, valid_from, valid_to; case_id becomes
+        context "ghost:case_id=<id>"; tags carry ghost:rel_id and
+        ghost:type=<relationship_type>.
+      * employed_by rows pick up the role from the business's employees[]
+        entries (employee_meta) when one matches.
+
+    Parameters
+      export     an export file as parsed JSON: {"version", "exportDate",
+                 "scope", "data": {"people": [...], "businesses": [...],
+                 "relationships": [...], "projects": [...], ...}}
+      reg        a Registry (schema/predicate-registry.json)
+      project_id the project to convert; rows with another project_id are
+                 skipped, so an all-scope export yields one bundle per project
+
+    The bundle is built in memory only — nothing is written here; the CLI
+    (``to-bundle -o``) is responsible for saving it.
+    """
+    def etype_of(t):                       # GHOST type word -> key token
+        """GHOST uses 'business'; the bundle schema calls the entity type 'org' — resolve here, never inline"""
+        return {"business": "org"}.get(str(t or "").lower(), str(t or "").lower())
     reg.check_drift(export)
     data = export.get("data", {})
     if project_id is None:
@@ -570,7 +629,7 @@ def bundle_from_ghost(export, reg, project_id=None):
                     continue
                 ent = ghost_business_to_entity(b, project_id)
                 entities.append(ent)
-                id_by_ghost[("business", b["id"])] = ent["id"]
+                id_by_ghost[(etype_of("business"), b["id"])] = ent["id"]
         elif gh_type == "wallet":
             for w in data.get(table, []):
                 if w.get("project_id") not in (None, project_id):
@@ -601,7 +660,7 @@ def bundle_from_ghost(export, reg, project_id=None):
             continue
         st, sid = r.get("source_type"), r.get("source_id")
         tt, tid = r.get("target_type"), r.get("target_id")
-        pair = tuple(sorted(((norm.get(st, st), sid), (norm.get(tt, tt), tid))))
+        pair = tuple(sorted(((etype_of(st), sid), (etype_of(tt), tid))))
         rtype = str(r.get("relationship_type") or "").strip().lower()
         mk = (rtype, pair)
         if mk in pair_seen:
@@ -611,13 +670,17 @@ def bundle_from_ghost(export, reg, project_id=None):
         rows.append(r)
 
     relations, seen = [], {}
+    print("id_by_ghost key types:", sorted({t for t, _ in id_by_ghost}),
+          "| norm:", norm, file=sys.stderr)
     for r in rows:
         st, sid = r.get("source_type"), r.get("source_id")
         tt, tid = r.get("target_type"), r.get("target_id")
-        frm = id_by_ghost.get((norm.get(st, st), sid))
-        to = id_by_ghost.get((norm.get(tt, tt), tid))
+        frm = id_by_ghost.get((etype_of(st), sid))
+        to = id_by_ghost.get((etype_of(st), sid))
         if frm is None or to is None:
-            warn(f"relationship {r.get('id')}: endpoint {st}/{sid}->{tt}/{tid} not in bundle; skipped")
+            warn(f"relationship {r.get('id')}: endpoint {etype_of(st)}/{sid} -> "
+                 f"{etype_of(tt)}/{tid} not in bundle (keys like "
+                 f"{sorted(id_by_ghost)[:1]}); skipped")
             continue
 
         rtype = str(r.get("relationship_type") or "").strip().lower()
